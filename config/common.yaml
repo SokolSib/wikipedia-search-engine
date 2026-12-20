@@ -1,0 +1,24 @@
+# Common configuration of every service (RULES §7.1). Resolution, the last one wins:
+#   config/common.yaml -> config/<service>.yaml -> env <SERVICE>__<SECTION>__<KEY>
+# A service takes only the sections its schema declares. Secrets are never written here: ${VAR} comes from env.
+# Parameter registry: docs/tuning.md.
+
+postgres:
+  host: localhost
+  port: 5432
+  database: wiki
+  user: wiki
+  password: ${PG_PASSWORD}
+  pool_min_size: 1
+  pool_max_size: 5
+  connect_timeout_s: 5
+  statement_timeout_ms: 30000
+  slow_query_ms: 500
+
+elasticsearch:
+  url: http://localhost:9200
+  request_timeout_s: 10
+
+logging:
+  level: INFO
+  format: json   # json | text

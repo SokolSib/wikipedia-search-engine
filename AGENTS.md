@@ -1,0 +1,60 @@
+# AGENTS.md — карта репозитория
+
+Мини-поисковик по Википедии: crawler → PostgreSQL → indexer → Elasticsearch (BM25 + kNN), gRPC embedding-service,
+search-api, React UI. Учебный проект курса «Поисковые системы»; каждый этап — отдельный PR.
+
+## Стек
+
+Python 3.14 · uv workspace (один `uv.lock`) · PostgreSQL 18 (psycopg 3 async, без ORM) · Elasticsearch 9.6 ·
+FastAPI · gRPC (grpcio) · sentence-transformers `all-MiniLM-L6-v2` · pytest + pytest-asyncio · ruff · mypy strict ·
+import-linter · Docker / docker-compose · GitHub Actions. Версии — `uv.lock`.
+
+## Раскладка
+
+| Путь | Что | Появляется |
+|---|---|---|
+| `libs/settings` (`wse_settings`) | загрузчик конфигурации: `config/common.yaml` → `config/<service>.yaml` → env, источник значения, CLI `show` | go 0 |
+| `libs/common` (`wse_common`) | JSON-логи, `DbExecutor` / `UnitOfWork`, `SqlScriptReader`, `aio.run` | go 0 |
+| `libs/contracts` (`wse_contracts`) | общие контракты: схема индекса, gRPC-код | go 0 (пусто), go 2/4 |
+| `db/wse_pages_migrations` | миграции БД страниц: `up / status / verify`, отдельное приложение | go 0 |
+| `services/<name>` (`wse_<name>`) | приложения: crawler, indexer, search_api, embedding_service | go 1–5 |
+| `web/` | React UI | go 6 |
+| `config/` | YAML всех сервисов (одна среда) | go 0 |
+| `docs/tuning.md` · `docs/decisions.md` | реестр параметров · ADR | go 0 |
+| `conftest.py` | маркер уровня по папке, цикл событий Windows, одноразовые БД | go 0 |
+
+## Слои сервиса (проверяет `lint-imports`)
+
+```
+host → api → business → (data_access | integration) → domain
+```
+
+- `business` знает только протоколы (`abstractions.py`) и `domain`; реализации (`data_access.postgres`,
+  `integration.<impl>`) собирает `host/container.py`.
+- `domain` — без инфраструктурных импортов (psycopg, elasticsearch, fastapi, grpc, httpx).
+- SQL — только в `data_access/postgres/scripts/{reading,writing}/*.sql`, читается `SqlScriptReader`.
+- Транзакции — в business: `async with uow.transaction()`; DAO не делает commit.
+- Новый сервис: раскомментировать шаблон контрактов в `pyproject.toml` (`[tool.importlinter]`), добавить пакет в
+  `root_packages`, entry point `wse.settings` и `config/<service>.yaml` (каждый ключ схемы — явно), строку в
+  `docs/tuning.md`, Dockerfile + сервис в `docker-compose.yml`, строку в эту таблицу.
+
+## Команды
+
+```bash
+uv sync --all-packages                    # окружение
+uv run poe check                          # всё, что проверяет CI (кроме docker build)
+uv run poe quality                        # lock, ruff, format, mypy, слои
+uv run poe unit                           # без инфраструктуры
+uv run poe integration                    # нужен PostgreSQL (+ Elasticsearch) и PG_PASSWORD
+uv run python -m wse_settings show --service migrations
+uv run python -m wse_pages_migrations up | status | verify
+```
+
+## Соглашения
+
+- Код, комментарии, коммиты — по-английски (Conventional Commits); README и `docs/` — по-русски.
+- Тест — в папке `unit/`, `integration/` или `e2e/` (маркер ставится по папке; вне их — ошибка сбора).
+- Конфигурация: значения — в `config/`, отличия сред (хосты, пароли) — env; секретов в репозитории нет.
+- Всё влияющее на качество, скорость или нагрузку — параметр в `config/` + строка в `docs/tuning.md`.
+- Миграции: `Mg<yyyyMMddHHmmss>_<Action>_<Object>`, плоско в `versions/`, применённые не правят.
+- Отклонение от архитектуры — только решением владельца, с записью в `docs/decisions.md`.

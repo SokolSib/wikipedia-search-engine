@@ -1,0 +1,165 @@
+[project]
+name = "wikipedia-search-engine"
+version = "0.1.0"
+description = "Workspace root: Wikipedia search engine (crawler, indexer, search API, embedding service)"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.14,<3.15"
+# The root is a virtual project: it only pins workspace members for `uv sync`.
+dependencies = [
+    "wse-settings",
+    "wse-common",
+    "wse-contracts",
+    "wse-pages-migrations",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2,<10",
+    "pytest-asyncio>=1.5,<2",
+    "ruff>=0.17,<0.18",
+    "mypy>=2.5,<3",
+    "import-linter>=2.18,<3",
+    "poethepoet>=0.40",
+    "types-pyyaml>=6.0",
+]
+
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = ["libs/*", "db/*", "services/*"]
+
+[tool.uv.sources]
+wse-settings = { workspace = true }
+wse-common = { workspace = true }
+wse-contracts = { workspace = true }
+wse-pages-migrations = { workspace = true }
+
+# ---------------------------------------------------------------- tasks (D9)
+# `uv run poe check` runs exactly what CI runs.
+[tool.poe.tasks]
+lock-check = { cmd = "uv lock --check", help = "uv.lock matches pyproject files" }
+lint = { cmd = "ruff check", help = "ruff linter" }
+format-check = { cmd = "ruff format --check", help = "ruff formatter (check only)" }
+format = { cmd = "ruff format", help = "format code" }
+types = { cmd = "mypy", help = "mypy --strict" }
+layers = { cmd = "lint-imports", help = "layer rules (import-linter)" }
+unit = { cmd = "pytest -m unit", help = "unit tests (no infrastructure)" }
+integration = { cmd = "pytest -m integration", help = "integration tests (PostgreSQL, Elasticsearch)" }
+quality = { sequence = ["lock-check", "lint", "format-check", "types", "layers"], help = "static checks" }
+check = { sequence = ["quality", "unit", "integration"], help = "everything CI runs except docker build" }
+
+# ---------------------------------------------------------------- ruff
+[tool.ruff]
+target-version = "py314"
+line-length = 120
+extend-exclude = ["**/*_pb2.py", "**/*_pb2.pyi", "**/*_pb2_grpc.py"]
+
+[tool.ruff.lint]
+extend-select = [
+    "B",     # bugbear
+    "I",     # isort
+    "UP",    # pyupgrade
+    "N",     # pep8-naming
+    "S",     # bandit
+    "ASYNC", # async pitfalls
+    "RUF",
+    "SIM",
+    "PTH",
+    "PL",
+    "T20",   # no print in library code
+]
+ignore = [
+    "PLR0913", # explicit constructor injection needs many args
+]
+
+[tool.ruff.lint.per-file-ignores]
+"**/tests/**" = ["S101", "PLR2004", "S105", "S106"]
+"tests/**" = ["S101", "PLR2004"]
+"conftest.py" = ["S105"]
+"**/cli.py" = ["T201"]
+# Migration class names follow the team convention Mg<yyyyMMddHHmmss>_<Action>_<Object>.
+"**/versions/**" = ["N801", "N999"]
+
+# ---------------------------------------------------------------- mypy
+[tool.mypy]
+python_version = "3.14"
+strict = true
+plugins = ["pydantic.mypy"]
+files = ["libs", "db", "tests", "conftest.py"]
+explicit_package_bases = true
+mypy_path = [
+    "libs/settings/src",
+    "libs/common/src",
+    "libs/contracts/src",
+    "db/wse_pages_migrations/src",
+    "db/wse_pages_migrations/tests",
+]
+exclude = ['/build/', '/\.venv/']
+warn_unreachable = true
+
+[tool.pydantic-mypy]
+init_forbid_extra = true
+init_typed = true
+warn_required_dynamic_aliases = true
+
+# ---------------------------------------------------------------- pytest
+[tool.pytest.ini_options]
+minversion = "9.0"
+testpaths = ["tests", "libs", "db"]
+# Test helpers shared by unit and integration tests of the migrations project.
+pythonpath = ["db/wse_pages_migrations/tests"]
+addopts = ["--strict-markers", "--strict-config", "--import-mode=importlib", "-ra"]
+markers = [
+    "unit: pure logic, no network or infrastructure",
+    "integration: real PostgreSQL / Elasticsearch",
+    "e2e: course scenario on a running stack",
+]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+asyncio_default_test_loop_scope = "function"
+filterwarnings = ["error"]
+
+# ---------------------------------------------------------------- import-linter (architecture.md §1)
+[tool.importlinter]
+root_packages = ["wse_settings", "wse_common", "wse_contracts", "wse_pages_migrations"]
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Shared libraries do not depend on applications"
+type = "forbidden"
+source_modules = ["wse_settings", "wse_common", "wse_contracts"]
+forbidden_modules = ["wse_pages_migrations"]
+
+[[tool.importlinter.contracts]]
+name = "Contracts are pure: no shared runtime libraries"
+type = "forbidden"
+source_modules = ["wse_contracts"]
+forbidden_modules = ["wse_common", "wse_settings", "psycopg", "psycopg_pool"]
+
+[[tool.importlinter.contracts]]
+name = "Settings library has no infrastructure dependencies"
+type = "forbidden"
+source_modules = ["wse_settings"]
+forbidden_modules = ["wse_common", "psycopg", "psycopg_pool"]
+
+# Template for every service (added in its stage, see AGENTS.md):
+#
+# [[tool.importlinter.contracts]]
+# name = "<service>: layers"
+# type = "layers"
+# containers = ["wse_<service>"]
+# layers = ["host", "api", "business", "data_access | integration", "domain"]
+#
+# [[tool.importlinter.contracts]]
+# name = "<service>: business sees only abstractions"   # `layers` alone allows importing lower layers
+# type = "forbidden"
+# source_modules = ["wse_<service>.business"]
+# forbidden_modules = ["wse_<service>.data_access.postgres", "wse_<service>.integration.<impl>"]
+#
+# [[tool.importlinter.contracts]]
+# name = "<service>: domain is infrastructure-free"
+# type = "forbidden"
+# source_modules = ["wse_<service>.domain"]
+# forbidden_modules = ["psycopg", "psycopg_pool", "elasticsearch", "fastapi", "grpc", "httpx"]

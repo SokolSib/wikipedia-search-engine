@@ -1,0 +1,161 @@
+"""Migration runner: order, version table, advisory lock, one transaction per migration, checksums.
+
+The lock and the migrations use one dedicated connection (not a pool): a session-level advisory lock lives as long
+as the session, and a pool would reset or recycle the connection under it (go-0 analysis, Context7 psycopg).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import time
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import datetime
+from enum import StrEnum
+from typing import Any
+
+import psycopg
+from psycopg import AsyncConnection
+from psycopg.rows import DictRow, dict_row
+from wse_common.db import SqlScriptReader
+
+from wse_pages_migrations.migration import Migration, MigrationError
+
+#: Constant key of ``pg_advisory_lock`` shared by every runner of this database ("wse" + 1).
+LOCK_KEY = 0x0077_7365_0001
+LOCK_POLL_S = 0.5
+
+_sql = SqlScriptReader("wse_pages_migrations", folder="sql")
+_log = logging.getLogger(__name__)
+
+
+class State(StrEnum):
+    APPLIED = "applied"
+    PENDING = "pending"
+    CHANGED = "changed"  # applied, but the script differs from the recorded checksum
+    MISSING = "missing"  # recorded in version_info, absent in code
+
+
+@dataclass(frozen=True, slots=True)
+class MigrationStatus:
+    version: int
+    name: str
+    state: State
+    applied_at: datetime | None = None
+
+
+class MigrationRunner:
+    def __init__(self, conninfo: str, migrations: Sequence[Migration], *, lock_timeout_s: float) -> None:
+        self._conninfo = conninfo
+        self._migrations = sorted(migrations, key=lambda m: m.version())
+        self._lock_timeout_s = lock_timeout_s
+
+    async def up(self) -> list[Migration]:
+        """Apply every pending migration in version order. Refuses to run if an applied migration was changed."""
+        async with await self._connect() as conn:
+            await self._acquire_lock(conn)
+            try:
+                await self._execute(conn, "create_version_info.sql")
+                statuses = await self._statuses(conn, table_exists=True)
+                broken = [s for s in statuses if s.state in (State.CHANGED, State.MISSING)]
+                if broken:
+                    raise MigrationError(_describe(broken))
+                pending = {s.version for s in statuses if s.state is State.PENDING}
+                applied_now: list[Migration] = []
+                for migration in (m for m in self._migrations if m.version() in pending):
+                    started = time.perf_counter()
+                    try:
+                        await self._apply(conn, migration)
+                    except psycopg.Error as exc:
+                        raise MigrationError(f"{migration.name()} failed and was rolled back: {exc}") from exc
+                    applied_now.append(migration)
+                    _log.info(
+                        "migration applied",
+                        extra={
+                            "migration": migration.name(),
+                            "elapsed_ms": round((time.perf_counter() - started) * 1000),
+                        },
+                    )
+                _log.info(
+                    "migrations up to date", extra={"applied_now": len(applied_now), "total": len(self._migrations)}
+                )
+                return applied_now
+            finally:
+                await _release_lock(conn)
+
+    async def status(self) -> list[MigrationStatus]:
+        """State of every known and recorded migration; creates nothing."""
+        async with await self._connect() as conn:
+            row = await (await conn.execute(_sql.read("version_table_exists.sql").text)).fetchone()
+            return await self._statuses(conn, table_exists=bool(row and row["exists"]))
+
+    async def verify(self) -> list[MigrationStatus]:
+        """Only the problems: changed or missing migrations. Empty list = the database matches the code."""
+        return [s for s in await self.status() if s.state in (State.CHANGED, State.MISSING)]
+
+    # ------------------------------------------------------------ internals
+
+    async def _connect(self) -> AsyncConnection[DictRow]:
+        return await AsyncConnection.connect(self._conninfo, autocommit=True, row_factory=dict_row)
+
+    async def _acquire_lock(self, conn: AsyncConnection[DictRow]) -> None:
+        deadline = time.monotonic() + self._lock_timeout_s
+        while True:
+            row = await (
+                await conn.execute("SELECT pg_try_advisory_lock(%(key)s) AS locked", {"key": LOCK_KEY})
+            ).fetchone()
+            if row and row["locked"]:
+                return
+            if time.monotonic() >= deadline:
+                raise MigrationError(f"another migration run holds the lock for more than {self._lock_timeout_s} s")
+            _log.info("waiting for the migration lock")
+            await asyncio.sleep(LOCK_POLL_S)
+
+    @staticmethod
+    async def _apply(conn: AsyncConnection[DictRow], migration: Migration) -> None:
+        async with conn.transaction():
+            await migration.up(conn)
+            await conn.execute(
+                _sql.read("insert_applied.sql").text,
+                {
+                    "version": migration.version(),
+                    "description": migration.description,
+                    "checksum": migration.checksum(),
+                },
+            )
+
+    async def _execute(self, conn: AsyncConnection[DictRow], script: str) -> None:
+        await conn.execute(_sql.read(script).text)
+
+    async def _statuses(self, conn: AsyncConnection[DictRow], *, table_exists: bool) -> list[MigrationStatus]:
+        applied: dict[int, dict[str, Any]] = {}
+        if table_exists:
+            cursor = await conn.execute(_sql.read("select_applied.sql").text)
+            applied = {row["version"]: row for row in await cursor.fetchall()}
+        known = {m.version(): m for m in self._migrations}
+        statuses: list[MigrationStatus] = []
+        for version in sorted(known.keys() | applied.keys()):
+            migration, record = known.get(version), applied.get(version)
+            if record is None and migration is not None:
+                statuses.append(MigrationStatus(version, migration.name(), State.PENDING))
+            elif migration is None and record is not None:
+                statuses.append(MigrationStatus(version, record["description"], State.MISSING, record["applied_at"]))
+            elif migration is not None and record is not None:
+                state = State.APPLIED if record["checksum"] == migration.checksum() else State.CHANGED
+                statuses.append(MigrationStatus(version, migration.name(), state, record["applied_at"]))
+        return statuses
+
+
+async def _release_lock(conn: AsyncConnection[DictRow]) -> None:
+    # Closing the session releases the lock anyway; never let a failed unlock hide the original error.
+    try:
+        await conn.execute("SELECT pg_advisory_unlock(%(key)s)", {"key": LOCK_KEY})
+    except psycopg.Error:
+        _log.warning("could not release the migration lock explicitly; it is released with the session", exc_info=True)
+
+
+def _describe(broken: Sequence[MigrationStatus]) -> str:
+    lines = ["the database does not match the code; fix forward with a new migration, never edit an applied one:"]
+    lines += [f"  {s.version} {s.name}: {s.state.value}" for s in broken]
+    return "\n".join(lines)
