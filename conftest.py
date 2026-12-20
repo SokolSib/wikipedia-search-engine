@@ -49,9 +49,9 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
 
 def pytest_asyncio_loop_factories(
     config: pytest.Config, item: pytest.Item
-) -> Mapping[str, Callable[[], asyncio.AbstractEventLoop]] | None:
-    factory = loop_factory()
-    return {"selector": factory} if factory is not None else None
+) -> Mapping[str, Callable[[], asyncio.AbstractEventLoop]]:
+    # Must be a non-empty mapping (None is rejected by pytest-asyncio 1.5); one factory keeps test ids unchanged.
+    return {"default": loop_factory() or asyncio.new_event_loop}
 
 
 @pytest.fixture(scope="session")
