@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 import pytest
@@ -79,3 +80,40 @@ def test_version_requires_conventional_class_name() -> None:
 
     with pytest.raises(MigrationError, match="name must be"):
         NotAMigrationName.version()
+
+
+DATA_MIGRATION = """from typing import Any
+
+from psycopg import AsyncConnection
+from wse_pages_migrations.migration import Migration
+
+
+class Mg20261221000001_Seed_Demo(Migration):
+    description = "data migration: script plus code"
+
+    async def up(self, conn: AsyncConnection[Any]) -> None:
+        await super().up(conn)
+        await conn.execute("{statement}")
+"""
+
+
+def test_checksum_of_overridden_up_tracks_class_source(pkg: MigrationPackage) -> None:
+    name = "Mg20261221000001_Seed_Demo"
+    pkg.add(name, sql="CREATE TABLE demo (id INT);\n")
+    pkg.write(f"{name}.py", DATA_MIGRATION.format(statement="SELECT 1"))
+    original = discover(pkg.name)[0].checksum()
+
+    pkg.write(f"{name}.py", DATA_MIGRATION.format(statement="SELECT 2"))  # script unchanged, code changed
+    module = sys.modules.pop(f"{pkg.name}.{name}")
+    del module
+    assert discover(pkg.name)[0].checksum() != original
+
+
+def test_checksum_of_script_only_migration_ignores_class_source(pkg: MigrationPackage) -> None:
+    name = "Mg20261221000001_CreateTable_Pages"
+    pkg.add(name, sql="SELECT 1;\n")
+    original = discover(pkg.name)[0].checksum()
+
+    pkg.add(name, sql="SELECT 1;\n", description="reworded description")
+    sys.modules.pop(f"{pkg.name}.{name}")
+    assert discover(pkg.name)[0].checksum() == original

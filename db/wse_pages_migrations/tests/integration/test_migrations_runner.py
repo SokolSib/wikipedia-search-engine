@@ -99,6 +99,21 @@ async def test_migration_missing_in_code_is_detected(conninfo: str, pkg: Migrati
     assert [(s.version, s.state) for s in problems] == [(20200101000000, State.MISSING)]
 
 
+async def test_migration_older_than_applied_is_never_applied(conninfo: str, pkg: MigrationPackage) -> None:
+    await runner(conninfo, pkg).up()
+    late = "Mg20261221000000_CreateTable_Late"  # e.g. a branch merged after newer migrations were applied
+    pkg.add(late, sql="CREATE TABLE late (id INT);\n")
+
+    states = {s.name: s.state for s in await runner(conninfo, pkg).status()}
+    problems = await runner(conninfo, pkg).verify()
+
+    assert states[late] is State.OUT_OF_ORDER
+    assert [(s.name, s.state) for s in problems] == [(late, State.OUT_OF_ORDER)]
+    with pytest.raises(MigrationError, match=f"{late}: out-of-order"):
+        await runner(conninfo, pkg).up()
+    assert query(conninfo, "SELECT to_regclass('public.late') IS NULL") == [(True,)]
+
+
 async def test_failed_migration_is_rolled_back_and_not_recorded(conninfo: str, pkg: MigrationPackage) -> None:
     pkg.add("Mg20261221000003_CreateTable_Broken", sql="CREATE TABLE broken (id INT);\nSELEC 1;\n")
 

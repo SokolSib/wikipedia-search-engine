@@ -35,6 +35,11 @@ class State(StrEnum):
     PENDING = "pending"
     CHANGED = "changed"  # applied, but the script differs from the recorded checksum
     MISSING = "missing"  # recorded in version_info, absent in code
+    OUT_OF_ORDER = "out-of-order"  # not applied, but a newer version already is (decision D14: never applied)
+
+
+#: States that make ``up`` refuse to run and ``verify`` fail.
+BLOCKING = frozenset({State.CHANGED, State.MISSING, State.OUT_OF_ORDER})
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,7 +63,7 @@ class MigrationRunner:
             try:
                 await self._execute(conn, "create_version_info.sql")
                 statuses = await self._statuses(conn, table_exists=True)
-                broken = [s for s in statuses if s.state in (State.CHANGED, State.MISSING)]
+                broken = [s for s in statuses if s.state in BLOCKING]
                 if broken:
                     raise MigrationError(_describe(broken))
                 pending = {s.version for s in statuses if s.state is State.PENDING}
@@ -91,8 +96,8 @@ class MigrationRunner:
             return await self._statuses(conn, table_exists=bool(row and row["exists"]))
 
     async def verify(self) -> list[MigrationStatus]:
-        """Only the problems: changed or missing migrations. Empty list = the database matches the code."""
-        return [s for s in await self.status() if s.state in (State.CHANGED, State.MISSING)]
+        """Only the problems: changed, missing or out-of-order migrations. Empty list = the database matches the code."""
+        return [s for s in await self.status() if s.state in BLOCKING]
 
     # ------------------------------------------------------------ internals
 
@@ -134,11 +139,13 @@ class MigrationRunner:
             cursor = await conn.execute(_sql.read("select_applied.sql").text)
             applied = {row["version"]: row for row in await cursor.fetchall()}
         known = {m.version(): m for m in self._migrations}
+        latest_applied = max(applied, default=0)
         statuses: list[MigrationStatus] = []
         for version in sorted(known.keys() | applied.keys()):
             migration, record = known.get(version), applied.get(version)
             if record is None and migration is not None:
-                statuses.append(MigrationStatus(version, migration.name(), State.PENDING))
+                state = State.OUT_OF_ORDER if version < latest_applied else State.PENDING
+                statuses.append(MigrationStatus(version, migration.name(), state))
             elif migration is None and record is not None:
                 statuses.append(MigrationStatus(version, record["description"], State.MISSING, record["applied_at"]))
             elif migration is not None and record is not None:
@@ -156,6 +163,11 @@ async def _release_lock(conn: AsyncConnection[DictRow]) -> None:
 
 
 def _describe(broken: Sequence[MigrationStatus]) -> str:
-    lines = ["the database does not match the code; fix forward with a new migration, never edit an applied one:"]
+    lines = [
+        (
+            "the database does not match the code; never edit an applied migration, and give a new migration"
+            " a version newer than every applied one (rename Mg<timestamp> to the current time):"
+        )
+    ]
     lines += [f"  {s.version} {s.name}: {s.state.value}" for s in broken]
     return "\n".join(lines)

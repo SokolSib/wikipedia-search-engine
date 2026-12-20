@@ -61,6 +61,6 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 def _format(statuses: Sequence[MigrationStatus]) -> str:
     return "\n".join(
-        f"{s.version}  {s.state.value:<8} {s.name}" + (f"  ({s.applied_at:%Y-%m-%d %H:%M})" if s.applied_at else "")
+        f"{s.version}  {s.state.value:<12} {s.name}" + (f"  ({s.applied_at:%Y-%m-%d %H:%M})" if s.applied_at else "")
         for s in statuses
     )

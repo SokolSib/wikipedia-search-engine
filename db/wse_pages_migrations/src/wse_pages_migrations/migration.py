@@ -48,11 +48,17 @@ class Migration:
         return node.read_text(encoding="utf-8") if node.is_file() else None
 
     def checksum(self) -> str:
-        """sha256 of the script (or of the class source for a code-only migration), line endings normalised."""
-        source = self.script()
-        if source is None:
-            source = inspect.getsource(type(self))
-        return hashlib.sha256(source.replace("\r\n", "\n").encode("utf-8")).hexdigest()
+        """sha256 of what the migration executes, line endings normalised (decision D15).
+
+        The SQL script, plus the class source when ``up()`` is overridden (a data migration may use the script
+        and code together); a code-only migration hashes the class source.
+        """
+        script = self.script()
+        parts = [] if script is None else [script]
+        if script is None or type(self).up is not Migration.up:
+            parts.append(inspect.getsource(type(self)))
+        source = "\n".join(parts).replace("\r\n", "\n")
+        return hashlib.sha256(source.encode("utf-8")).hexdigest()
 
     async def up(self, conn: AsyncConnection[Any]) -> None:
         script = self.script()
