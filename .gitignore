@@ -1,0 +1,47 @@
+# --- Secrets and local settings (never commit) ---
+.env
+.env.*
+!.env.example
+*.local.yaml
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.import_linter_cache/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+
+# --- Node / web ---
+node_modules/
+web/dist/
+*.tsbuildinfo
+.vite/
+npm-debug.log*
+
+# --- Playwright / test reports ---
+test-results/
+playwright-report/
+blob-report/
+
+# --- Data, models, run artifacts (PostgreSQL is the source of truth, models are downloaded) ---
+data/
+models/
+*.log
+eval/reports/
+
+# --- IDE / OS ---
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
