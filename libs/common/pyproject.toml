@@ -1,0 +1,19 @@
+[project]
+name = "wse-common"
+version = "0.1.0"
+description = "Shared runtime: JSON logging, PostgreSQL executor / unit of work, SQL script reader, asyncio runner"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.14,<3.15"
+dependencies = [
+    "wse-settings",
+    "psycopg[binary]>=3.3,<4",
+    "psycopg-pool>=3.3,<4",
+]
+
+[tool.uv.sources]
+wse-settings = { workspace = true }
+
+[build-system]
+requires = ["uv_build>=0.14.0,<0.15"]
+build-backend = "uv_build"

@@ -1,0 +1,85 @@
+# Same checks as `uv run poe check` locally, plus the Docker build (no Docker on the dev machine).
+# Stage PRs are stacked (each targets the previous stage branch), so every pull request is checked (decision D6).
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  UV_LOCKED: "1"          # every uv command fails if uv.lock is out of date
+  PYTHON_VERSION: "3.14"
+
+jobs:
+  quality:
+    name: lint · types · layers
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+      - run: uv sync --all-packages
+      - run: uv run poe quality
+
+  tests:
+    name: unit · integration
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: wiki
+          POSTGRES_USER: wiki
+          POSTGRES_PASSWORD: ci-only-password
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U wiki -d wiki"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+      elasticsearch:
+        image: docker.elastic.co/elasticsearch/elasticsearch:9.6.0
+        env:
+          discovery.type: single-node
+          xpack.security.enabled: "false"
+          xpack.ml.enabled: "false"
+          ES_JAVA_OPTS: -Xms1g -Xmx1g
+        ports: ["9200:9200"]
+        options: >-
+          --health-cmd "curl -fs 'http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=5s' || exit 1"
+          --health-interval 10s --health-timeout 10s --health-retries 30
+    env:
+      PG_PASSWORD: ci-only-password   # throwaway service container, not a secret
+      TESTS__POSTGRES__HOST: 127.0.0.1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+      - run: uv sync --all-packages
+      - name: Elasticsearch is reachable
+        run: curl -fsS 'http://127.0.0.1:9200/_cluster/health?wait_for_status=yellow&timeout=30s'
+      - run: uv run poe unit
+      - run: uv run poe integration
+
+  docker:
+    name: docker compose build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      PG_PASSWORD: ci-only-password
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: docker compose config --quiet
+      - run: docker compose build

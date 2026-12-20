@@ -1,0 +1,26 @@
+[project]
+name = "wse-pages-migrations"
+version = "0.1.0"
+description = "Schema migrations of the pages database (one-shot: up | status | verify)"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.14,<3.15"
+dependencies = [
+    "wse-settings",
+    "wse-common",
+    "psycopg[binary]>=3.3,<4",
+]
+
+[project.scripts]
+wse-pages-migrations = "wse_pages_migrations.cli:main"
+
+[project.entry-points."wse.settings"]
+migrations = "wse_pages_migrations.settings:MigrationsSettings"
+
+[tool.uv.sources]
+wse-settings = { workspace = true }
+wse-common = { workspace = true }
+
+[build-system]
+requires = ["uv_build>=0.14.0,<0.15"]
+build-backend = "uv_build"

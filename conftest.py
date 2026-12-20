@@ -1,0 +1,93 @@
+"""Shared pytest setup for the whole workspace.
+
+- The level marker (unit / integration / e2e) comes from the folder: ``*/tests/unit/...`` -> ``unit``.
+  Repository-level contract tests in ``tests/`` are ``unit`` (no infrastructure). A test outside these folders
+  is a collection error, so ``pytest -m unit`` and ``pytest -m integration`` never silently skip anything.
+- On Windows async tests run on ``SelectorEventLoop``: psycopg does not support ``ProactorEventLoop``.
+- Integration tests get a throwaway database ``wse_test_<hex>`` that is dropped afterwards (go-0 decision D7).
+  Connection: ``config/common.yaml`` + ``config/tests.yaml`` + env ``TESTS__POSTGRES__*``, password ``PG_PASSWORD``.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import time
+import uuid
+from collections.abc import Callable, Iterator, Mapping
+from pathlib import Path
+
+import psycopg
+import pytest
+from psycopg import sql
+from wse_common.aio import loop_factory
+from wse_common.db import make_conninfo
+from wse_settings import SettingsModel, load_settings
+from wse_settings.sections import ElasticsearchSettings, PostgresSettings
+
+REPO_ROOT = Path(__file__).parent
+CONFIG_DIR = REPO_ROOT / "config"
+LEVELS = ("unit", "integration", "e2e")
+
+
+class HarnessSettings(SettingsModel):
+    """Settings schema of the test harness itself (``config/tests.yaml``)."""
+
+    postgres: PostgresSettings
+    elasticsearch: ElasticsearchSettings
+
+
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    for item in items:
+        parts = item.path.resolve().relative_to(REPO_ROOT).parts
+        levels = [level for level in LEVELS if level in parts[:-1]]
+        if not levels and parts[0] == "tests":
+            levels = ["unit"]
+        if len(levels) != 1:
+            raise pytest.UsageError(f"{item.nodeid}: place the test under a unit/, integration/ or e2e/ folder")
+        item.add_marker(getattr(pytest.mark, levels[0]))
+
+
+def pytest_asyncio_loop_factories(
+    config: pytest.Config, item: pytest.Item
+) -> Mapping[str, Callable[[], asyncio.AbstractEventLoop]]:
+    # Must be a non-empty mapping (None is rejected by pytest-asyncio 1.5); one factory keeps test ids unchanged.
+    return {"default": loop_factory() or asyncio.new_event_loop}
+
+
+@pytest.fixture(scope="session")
+def harness_schema() -> type[HarnessSettings]:
+    return HarnessSettings
+
+
+@pytest.fixture(scope="session")
+def harness_settings() -> HarnessSettings:
+    return load_settings("tests", HarnessSettings, config_dir=CONFIG_DIR).settings
+
+
+@pytest.fixture
+def pg_database(harness_settings: HarnessSettings) -> Iterator[PostgresSettings]:
+    """A fresh empty database for one test; yields settings pointing at it."""
+    admin = harness_settings.postgres
+    name = f"wse_test_{uuid.uuid4().hex[:12]}"
+    conninfo = make_conninfo(admin, application_name="wse-tests")
+    with psycopg.connect(conninfo, autocommit=True) as conn:
+        conn.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(name)))
+    try:
+        yield admin.model_copy(update={"database": name})
+    finally:
+        _drop_database(conninfo, name)
+
+
+def _drop_database(conninfo: str, name: str, attempts: int = 25) -> None:
+    """``WITH (FORCE)`` closes our own leftover sessions; a server process (autovacuum) that has just entered the
+    database cannot be terminated by a non-superuser — it leaves within a moment, so retry briefly."""
+    statement = sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(sql.Identifier(name))
+    for attempt in range(attempts):
+        try:
+            with psycopg.connect(conninfo, autocommit=True) as conn:
+                conn.execute(statement)
+            return
+        except psycopg.errors.InsufficientPrivilege, psycopg.errors.ObjectInUse:
+            if attempt == attempts - 1:
+                raise
+            time.sleep(0.2)
