@@ -5,6 +5,9 @@
   go 2 (D-go2-4 A, "minimum of the assignment"); more selectors and whole tail sections (See also, References, …)
   can be cut by configuration. Text nodes are joined with a space (adjacent table cells and list items would glue
   otherwise), whitespace is collapsed to one line, and the space a separator leaves before punctuation is removed.
+- Lead (go 4, text for the vector, D-go4-1 B): the paragraphs before the first section heading — in the Parsoid HTML
+  Wikipedia serves the first ``<section>`` of ``.mw-parser-output``, in the classic HTML the ``<p>`` before the first
+  ``h2``. Footnote marks (``[1]``) are dropped from the lead only; the body keeps them (D-go2-4 A).
 """
 
 from __future__ import annotations
@@ -21,6 +24,8 @@ _SPACES = re.compile(r"\s+")
 # Only when the mark ends a word: "by Elastic ." -> "by Elastic.", but "legacy .NET" keeps its space.
 _SPACE_BEFORE = re.compile(r" ([.,;:!?)\]}])(?=\s|$)")
 _SPACE_AFTER = re.compile(r"([(\[{]) ")
+_PARSER_OUTPUT = ".mw-parser-output"
+_LEAD_NOISE = "sup.reference, sup.mw-ref, .mw-ref, style, script, .mw-empty-elt"
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,11 +40,13 @@ class ExtractionRules:
 class Extracted:
     title: str | None
     body: str | None  # None: the content container is missing
+    lead: str | None = None  # None: no paragraph before the first section
 
 
 def extract(html: str, rules: ExtractionRules) -> Extracted:
     tree = LexborHTMLParser(html)
-    return Extracted(title=extract_title(tree), body=extract_body(tree, rules))
+    lead = extract_lead(tree, rules)  # before the body: extract_body removes nodes from the tree
+    return Extracted(title=extract_title(tree), body=extract_body(tree, rules), lead=lead)
 
 
 def extract_title(tree: LexborHTMLParser) -> str | None:
@@ -57,7 +64,38 @@ def extract_body(tree: LexborHTMLParser, rules: ExtractionRules) -> str | None:
     if rules.exclude_sections:
         doomed += _section_nodes(container, {title.casefold() for title in rules.exclude_sections})
     _remove(doomed)
-    return _truncate(normalize_text(container.text(separator=" ")), rules.max_chars)
+    return truncate(normalize_text(container.text(separator=" ")), rules.max_chars)
+
+
+def extract_lead(tree: LexborHTMLParser, rules: ExtractionRules) -> str | None:
+    container = tree.css_first(rules.content_selector)
+    if container is None:
+        return None
+    root = container.css_first(_PARSER_OUTPUT) or container
+    paragraphs = [_paragraph_text(node) for node in _lead_paragraphs(root)]
+    lead = " ".join(text for text in paragraphs if text)
+    return lead or None
+
+
+def _lead_paragraphs(root: LexborNode) -> list[LexborNode]:
+    children = list(root.iter())
+    first_section = next((child for child in children if child.tag == "section"), None)
+    if first_section is not None:  # Parsoid: <section> per heading, the first one is the lead
+        return [child for child in first_section.iter() if child.tag == "p"]
+    lead: list[LexborNode] = []
+    for child in children:  # classic HTML: siblings up to the first level-2 heading
+        if _is_section_heading(child):
+            break
+        if child.tag == "p":
+            lead.append(child)
+    return lead
+
+
+def _paragraph_text(node: LexborNode) -> str:
+    copy = LexborHTMLParser(node.html or "")  # a separate tree: the body keeps the nodes dropped here
+    _remove(list(copy.css(_LEAD_NOISE)))
+    root = copy.body
+    return normalize_text(root.text(separator=" ")) if root is not None else ""
 
 
 def normalize_text(text: str) -> str:
@@ -112,7 +150,8 @@ def _is_section_heading(node: LexborNode) -> bool:
     return node.tag == "div" and "mw-heading2" in (node.attributes.get("class") or "").split()
 
 
-def _truncate(text: str, max_chars: int) -> str:
+def truncate(text: str, max_chars: int) -> str:
+    """At most ``max_chars`` characters, cut at a word boundary when there is one; 0 = no limit."""
     if not max_chars or len(text) <= max_chars:
         return text
     if text[max_chars] == " ":

@@ -1,7 +1,9 @@
 """Composition root: the only place that knows the implementations and wires them (architecture.md §4, host).
 
-Lifetime: one PostgreSQL pool and one Elasticsearch client per run, both closed when the context exits.
-Warmup: PostgreSQL and Elasticsearch must answer before anything is read or created.
+Lifetime: one PostgreSQL pool, one Elasticsearch client and one gRPC channel to embedding-service per run, all closed
+when the context exits.
+Warmup: PostgreSQL and Elasticsearch must answer, embedding-service must become ready within
+``embedding.ready_timeout_s`` and return vectors of ``vectors.dims`` (= the mapping) before anything is read or created.
 """
 
 from __future__ import annotations
@@ -11,17 +13,23 @@ from collections.abc import AsyncIterator
 from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass
 
+import grpc
 from elasticsearch import AsyncElasticsearch
 from wse_common.db import DbExecutor
 from wse_contracts.index_schema import IndexOptions
 
+from wse_indexer.business.index.embedding_text import EmbeddingTextRules
 from wse_indexer.business.index.html_extractor import ExtractionRules
 from wse_indexer.business.index.indexer_service import IndexerOptions, WikiIndexerService
 from wse_indexer.data_access.postgres.page_dao import PgPageDao
+from wse_indexer.domain.errors import EmbeddingError
 from wse_indexer.host.settings import IndexerSettings
 from wse_indexer.integration.elasticsearch.search_index import BulkOptions, EsSearchIndex
+from wse_indexer.integration.embedding.grpc_client import GrpcEmbeddingClient
 
 APPLICATION_NAME = "wse-indexer"
+DIMENSION_PROBE = "dimension probe"
+_MB = 1024 * 1024
 _log = logging.getLogger(__name__)
 
 
@@ -32,7 +40,7 @@ class Container:
 
 
 def indexer_options(settings: IndexerSettings) -> IndexerOptions:
-    index, bulk, body = settings.index, settings.bulk, settings.body
+    index, bulk, body, vectors = settings.index, settings.bulk, settings.body, settings.vectors
     return IndexerOptions(
         alias=index.alias,
         index=IndexOptions(
@@ -44,6 +52,10 @@ def indexer_options(settings: IndexerSettings) -> IndexerOptions:
             shards=index.shards,
             replicas=index.replicas,
             refresh_interval=index.refresh_interval,
+            embedding_dims=vectors.dims,
+            vector_index_type=vectors.index_type,
+            hnsw_m=vectors.hnsw_m,
+            hnsw_ef_construction=vectors.hnsw_ef_construction,
             meta={"created_by": APPLICATION_NAME},
         ),
         extraction=ExtractionRules(
@@ -52,6 +64,10 @@ def indexer_options(settings: IndexerSettings) -> IndexerOptions:
             exclude_sections=tuple(body.exclude_sections),
             max_chars=body.max_chars,
         ),
+        embedding_text=EmbeddingTextRules(
+            source=settings.embedding.text_source, max_chars=settings.embedding.max_chars
+        ),
+        embedding_concurrency=settings.embedding.concurrency,
         read_batch_size=settings.read.batch_size,
         bulk_batch_docs=bulk.batch_docs,
         refresh_interval_during_load=bulk.refresh_interval_during_load,
@@ -85,7 +101,29 @@ async def build_container(settings: IndexerSettings) -> AsyncIterator[Container]
         )
         version = await search_index.ping()  # warmup: ES
         _log.info("elasticsearch reachable", extra={"version": version})
+        embedder = await _embedding_client(settings, stack)
         indexer = WikiIndexerService(
-            pages=PgPageDao(executor), uow=executor, index=search_index, options=indexer_options(settings)
+            pages=PgPageDao(executor),
+            uow=executor,
+            index=search_index,
+            embedder=embedder,
+            options=indexer_options(settings),
         )
         yield Container(indexer=indexer, search_index=search_index)
+
+
+async def _embedding_client(settings: IndexerSettings, stack: AsyncExitStack) -> GrpcEmbeddingClient:
+    embedding = settings.embedding
+    limit = embedding.max_message_mb * _MB
+    channel = grpc.aio.insecure_channel(
+        embedding.address,
+        options=[("grpc.max_receive_message_length", limit), ("grpc.max_send_message_length", limit)],
+    )
+    stack.push_async_callback(channel.close)
+    client = GrpcEmbeddingClient(channel, address=embedding.address, timeout_s=embedding.timeout_s)
+    await client.wait_ready(embedding.ready_timeout_s)  # warmup: embedding-service (compose starts it in parallel)
+    dims = len(await client.embed(DIMENSION_PROBE))
+    if dims != settings.vectors.dims:
+        raise EmbeddingError(f"embedding-service returns {dims} dimensions, vectors.dims is {settings.vectors.dims}")
+    _log.info("embedding-service ready", extra={"address": embedding.address, "dims": dims})
+    return client

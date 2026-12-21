@@ -33,3 +33,17 @@ body:
   exclude_selectors: [script, style]     # owner decision go 2 (D-go2-4 A): what the assignment requires
   exclude_sections: []                   # e.g. [See also, References, External links] — candidate for the go 3 eval
   max_chars: 0                           # 0 = no limit
+
+embedding:                     # embedding-service over gRPC (HW Embedding Service); address: config/common.yaml
+  text_source: lead            # owner decision go 4 (D-go4-1 B): title + lead paragraphs; body = title + start of the body
+  max_chars: 1500              # text sent per page (~256 tokens of the model, the rest would be cut by the model)
+  concurrency: 4               # Embed calls in flight
+  timeout_s: 10                # deadline of one call; no retries between services
+  ready_timeout_s: 120         # wait for embedding-service at start (it loads the model first)
+  max_message_mb: 4
+
+vectors:                       # field embedding of wiki_pages (reindex to change)
+  dims: 384                    # assignment (all-MiniLM-L6-v2); checked against embedding-service at start
+  index_type: hnsw             # owner decision go 4 (D-go4-4 A): no quantization (ES 9.6 default for 384 is bbq_hnsw)
+  hnsw_m: 16                   # Elasticsearch defaults
+  hnsw_ef_construction: 100

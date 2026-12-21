@@ -1,0 +1,130 @@
+"""``python -m wse_embedding_service`` — runs the gRPC server (long-lived container in docker compose).
+
+Commands:
+  serve (default)        load the model, warm it up, listen on ``server.port``
+  health                 ask the running server (``grpc.health.v1``); exit 0 when SERVING (docker HEALTHCHECK)
+  embed TEXT             call Embed on the running server and print the vector size and norm (manual check)
+  download               put the model (``model.name`` at ``model.revision``) into the Hugging Face cache and exit
+                         (Docker build, CI): at run time the service then works offline (``HF_HUB_OFFLINE=1``)
+
+Exit codes: 0 — stopped by SIGTERM or Ctrl+C after a graceful shutdown; 1 — the start failed (model not found, its
+dimension differs from ``model.expected_dims``, the port is busy), the server did not answer (``health``,
+``embed``) or the download failed; 2 — configuration error.
+"""
+
+from __future__ import annotations
+
+import argparse
+import logging
+import math
+import sys
+from collections.abc import Sequence
+
+import grpc
+from wse_common.aio import run
+from wse_common.logging import configure_logging
+from wse_contracts.embedding import EMBED_METHOD, EmbedRequest, EmbedResponse
+from wse_settings import ConfigError, load_settings, log_snapshot
+
+from wse_embedding_service.api.grpc.health import check
+from wse_embedding_service.domain.errors import EmbeddingServiceError
+from wse_embedding_service.host.server import StartError, serve
+from wse_embedding_service.host.settings import SERVICE_NAME, EmbeddingServiceSettings
+
+_log = logging.getLogger("wse_embedding_service")
+_CLIENT_TIMEOUT_S = 30.0
+# The model modules import torch and sentence-transformers (seconds, hundreds of MB): only ``serve`` and
+# ``download`` import them, so ``health`` (docker HEALTHCHECK every 10 s) and ``embed`` stay a light gRPC client.
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="python -m wse_embedding_service", description="gRPC embedding service")
+    commands = parser.add_subparsers(dest="command")
+    commands.add_parser("serve", help="run the server (default)")
+    commands.add_parser("health", help="exit 0 when the running server is SERVING")
+    embed = commands.add_parser("embed", help="call Embed on the running server")
+    embed.add_argument("text")
+    commands.add_parser("download", help="download the pinned model into the Hugging Face cache")
+    args = parser.parse_args(argv)
+
+    try:
+        loaded = load_settings(SERVICE_NAME, EmbeddingServiceSettings)
+    except ConfigError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    settings = loaded.settings
+    target = f"127.0.0.1:{settings.server.port}"
+    if args.command == "health":
+        return run(_health(target))
+    if args.command == "embed":
+        return run(_embed(target, args.text))
+
+    configure_logging(settings.logging)
+    if args.command == "download":
+        return _download(settings)
+    log_snapshot(_log, loaded)
+    return _run_server(settings)
+
+
+def _run_server(settings: EmbeddingServiceSettings) -> int:
+    try:
+        run(_serve(settings))
+    except (EmbeddingServiceError, StartError, OSError, ValueError) as exc:  # ValueError: model name, transformers
+        _log.error("embedding-service did not start: %s", exc)
+        return 1
+    except KeyboardInterrupt:
+        return 0
+    return 0
+
+
+async def _serve(settings: EmbeddingServiceSettings) -> None:
+    from wse_embedding_service.host.container import build_embedding_service  # noqa: PLC0415 - heavy, see above
+
+    async with build_embedding_service(settings) as service:
+        await serve(service, settings.server)
+
+
+def _download(settings: EmbeddingServiceSettings) -> int:
+    from wse_embedding_service.host.container import model_options  # noqa: PLC0415 - heavy, see above
+    from wse_embedding_service.integration.model.sentence_transformer_model import (  # noqa: PLC0415
+        SentenceTransformerModel,
+    )
+
+    try:
+        model = SentenceTransformerModel.load(model_options(settings))
+    except (OSError, ValueError) as exc:  # network or Hugging Face errors are OSError subclasses
+        _log.error("model download failed: %s", exc)
+        return 1
+    model.close()
+    if model.dims != settings.model.expected_dims:
+        _log.error("%s returns %d dimensions, expected %d", model.name, model.dims, settings.model.expected_dims)
+        return 1
+    _log.info("model in cache", extra={"model": model.name, "revision": settings.model.revision, "dims": model.dims})
+    return 0
+
+
+async def _health(target: str) -> int:
+    async with grpc.aio.insecure_channel(target) as channel:
+        try:
+            return 0 if await check(channel) else 1
+        except grpc.aio.AioRpcError as exc:
+            print(f"not serving: {exc.code().name}", file=sys.stderr)
+            return 1
+
+
+async def _embed(target: str, text: str) -> int:
+    async with grpc.aio.insecure_channel(target) as channel:
+        call = channel.unary_unary(
+            EMBED_METHOD,
+            request_serializer=EmbedRequest.SerializeToString,
+            response_deserializer=EmbedResponse.FromString,
+        )
+        try:
+            response: EmbedResponse = await call(EmbedRequest(text=text), timeout=_CLIENT_TIMEOUT_S)
+        except grpc.aio.AioRpcError as exc:
+            print(f"error: {exc.code().name}: {exc.details()}", file=sys.stderr)
+            return 1
+    vector = list(response.vector)
+    norm = math.sqrt(math.fsum(value * value for value in vector))
+    print(f"dims={len(vector)} norm={norm:.4f} head={[round(value, 4) for value in vector[:5]]}")
+    return 0

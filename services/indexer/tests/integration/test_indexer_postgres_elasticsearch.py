@@ -2,7 +2,9 @@
 
 Acceptance criteria of the assignment: the index is created by itself (AC-1), via the Bulk API (AC-2), title and clean
 body (AC-3, AC-4), url stored (AC-5), a rerun works (AC-6); plus: only the fields of the contract (AC-7), bulk errors
-are not lost (AC-8). Every test uses its own alias ``test_<hex>_wiki_pages`` and deletes its indices.
+are not lost (AC-8). go 4: every document has the vector it got over gRPC (``embedding``, dense_vector 384 cosine);
+embedding-service is an in-process fake with the contract of ``proto/embedding.proto`` (the real model is tested in
+services/embedding_service). Every test uses its own alias ``test_<hex>_wiki_pages`` and deletes its indices.
 """
 
 from __future__ import annotations
@@ -11,13 +13,21 @@ import uuid
 from collections.abc import AsyncIterator, Iterator
 from pathlib import Path
 
+import grpc
 import psycopg
 import pytest
 from elasticsearch import AsyncElasticsearch, Elasticsearch
-from fakes import html
+from fakes import EmbeddingServerBehaviour, fake_embedding_server, fake_vector, html
 from wse_common.db import make_conninfo
 from wse_contracts.index_schema import SCHEMA_VERSION, IndexOptions
-from wse_indexer.domain.errors import AliasSwitchRejectedError, AliasTakenError, IndexBuildError, IndexerBusyError
+from wse_indexer.domain.errors import (
+    AliasSwitchRejectedError,
+    AliasTakenError,
+    EmbeddingError,
+    EmbeddingUnavailableError,
+    IndexBuildError,
+    IndexerBusyError,
+)
 from wse_indexer.domain.page import IndexDocument
 from wse_indexer.domain.report import IndexReport
 from wse_indexer.host.container import build_container
@@ -57,7 +67,20 @@ def es_sync(harness_settings: SettingsModel, alias: str) -> Iterator[Elasticsear
 
 
 @pytest.fixture
-async def settings(pg_database: PostgresSettings, harness_settings: SettingsModel, alias: str) -> IndexerSettings:
+def embedding_behaviour() -> EmbeddingServerBehaviour:
+    return EmbeddingServerBehaviour()
+
+
+@pytest.fixture
+async def embedding_address(embedding_behaviour: EmbeddingServerBehaviour) -> AsyncIterator[str]:
+    async with fake_embedding_server(embedding_behaviour) as address:
+        yield address
+
+
+@pytest.fixture
+async def settings(
+    pg_database: PostgresSettings, harness_settings: SettingsModel, alias: str, embedding_address: str
+) -> IndexerSettings:
     await MigrationRunner(make_conninfo(pg_database, application_name="wse-tests"), discover(), lock_timeout_s=5).up()
     base = load_settings(SERVICE_NAME, IndexerSettings, config_dir=CONFIG_DIR).settings
     return base.model_copy(
@@ -66,6 +89,7 @@ async def settings(pg_database: PostgresSettings, harness_settings: SettingsMode
             "elasticsearch": harness_settings.elasticsearch,  # type: ignore[attr-defined]
             "index": base.index.model_copy(update={"alias": alias}),
             "bulk": base.bulk.model_copy(update={"batch_docs": 2}),
+            "embedding": base.embedding.model_copy(update={"address": embedding_address, "ready_timeout_s": 5}),
         }
     )
 
@@ -113,6 +137,7 @@ async def test_index_is_created_and_filled_through_bulk(settings: IndexerSetting
         "url": "keyword",
         "title": "text",
         "body": "text",
+        "embedding": "dense_vector",
     }
     assert mapping["dynamic"] == "strict"
     settings_body = es_sync.indices.get_settings(index=alias).body[f"{alias}_v1"]["settings"]["index"]
@@ -128,16 +153,75 @@ async def test_document_has_exactly_the_fields_of_the_assignment(
     await run(settings)
 
     hit = es_sync.search(
-        index=settings.index.alias, query={"term": {"url": "https://en.wikipedia.org/wiki/Elasticsearch"}}
+        index=settings.index.alias,
+        query={"term": {"url": "https://en.wikipedia.org/wiki/Elasticsearch"}},
+        source={"exclude_vectors": False},  # Elasticsearch 9 leaves vectors out of _source in responses by default
     )
     (doc,) = hit.body["hits"]["hits"]
+    source = doc["_source"]
+    embedding = source.pop("embedding")
 
-    assert doc["_source"] == {
+    assert source == {
         "id": int(doc["_id"]),
         "url": "https://en.wikipedia.org/wiki/Elasticsearch",
         "title": "Elasticsearch",
         "body": "Elasticsearch is a search engine based on Apache Lucene.",
     }
+    # the vector embedding-service returned for title + lead (D-go4-1 B), stored as float32
+    expected = fake_vector("Elasticsearch. Elasticsearch is a search engine based on Apache Lucene.")
+    assert embedding == pytest.approx(list(expected), abs=1e-6)
+
+
+async def test_embedding_mapping_is_the_assignment(settings: IndexerSettings, es_sync: Elasticsearch) -> None:
+    corpus(settings)
+    report = await run(settings)
+
+    mapping = es_sync.indices.get_mapping(index=report.index).body[report.index]["mappings"]
+    assert mapping["properties"]["embedding"] == {
+        "type": "dense_vector",
+        "dims": 384,
+        "index": True,
+        "similarity": "cosine",
+        "index_options": {"type": "hnsw", "m": 16, "ef_construction": 100},
+    }
+    assert mapping["_meta"]["schema_version"] == 2
+    vectors = es_sync.count(index=settings.index.alias, query={"exists": {"field": "embedding"}}).body["count"]
+    assert vectors == report.indexed == 5  # every document has its vector (AC-4)
+
+
+async def test_embedding_service_down_fails_the_start_before_any_index(
+    settings: IndexerSettings, es_sync: Elasticsearch
+) -> None:
+    corpus(settings)
+    embedding = settings.embedding.model_copy(update={"address": "127.0.0.1:1", "ready_timeout_s": 0.5})
+
+    with pytest.raises(EmbeddingUnavailableError, match=r"not ready after 0\.5 s"):
+        await run(settings.model_copy(update={"embedding": embedding}))
+
+    assert not es_sync.indices.exists(index=f"{settings.index.alias}_v1")
+
+
+async def test_vectors_of_another_size_fail_the_start(
+    settings: IndexerSettings, embedding_behaviour: EmbeddingServerBehaviour
+) -> None:
+    embedding_behaviour.dims = 768  # another model behind the service: the mapping says 384
+
+    with pytest.raises(EmbeddingError, match=r"returns 768 dimensions, vectors\.dims is 384"):
+        await run(settings)
+
+
+async def test_failed_embed_during_the_load_keeps_the_previous_index(
+    settings: IndexerSettings, es_sync: Elasticsearch, embedding_behaviour: EmbeddingServerBehaviour
+) -> None:
+    corpus(settings)
+    first = await run(settings)
+    embedding_behaviour.abort = grpc.StatusCode.INTERNAL  # the probe at start passed, the load calls fail
+
+    with pytest.raises(EmbeddingError, match="INTERNAL"):
+        await run(settings)
+
+    assert list(es_sync.indices.get_alias(name=settings.index.alias).body) == [first.index]
+    assert not es_sync.indices.exists(index=f"{settings.index.alias}_v2")
 
 
 async def test_title_and_body_are_searchable(settings: IndexerSettings, es_sync: Elasticsearch) -> None:
@@ -209,7 +293,10 @@ async def test_per_document_bulk_errors_are_returned_not_lost(
     es_sync.indices.create(
         index=name, settings={"number_of_replicas": 0}, mappings={"properties": {"url": {"type": "long"}}}
     )
-    documents = [IndexDocument(1, "123", "Ok", "b"), IndexDocument(2, "not-a-number", "Bad", "b")]
+    documents = [
+        IndexDocument(1, "123", "Ok", "b", embedding=(0.5,) * 3),
+        IndexDocument(2, "not-a-number", "Bad", "b", embedding=(0.5,) * 3),
+    ]
 
     result = await es_index.bulk_index(name, documents)
 

@@ -5,7 +5,10 @@ searches never see a half-filled index, a failed run leaves the previous version
 
 1. Transaction + advisory lock: a second concurrent run fails fast instead of racing for the version number.
 2. ``create`` ``<alias>_v<N+1>`` with ``refresh_interval = -1`` (bulk load without per-second refreshes).
-3. Read ``pages`` in ``id`` order by ``read.batch_size``; extract title and body; send ``_bulk`` by ``bulk.batch_docs``.
+3. Read ``pages`` in ``id`` order by ``read.batch_size``; extract title, body and the text for the vector; get the vector
+   of every page from embedding-service over gRPC (``embedding.concurrency`` calls at a time, go 4); send ``_bulk`` by
+   ``bulk.batch_docs``. A page without a vector fails the run: a document without ``embedding`` would be invisible to
+   kNN (D-go4-6 A).
 4. Restore the refresh interval, refresh, wait for the health status; check ``count`` and the schema version.
    Anything wrong -> the new index is deleted, the alias stays.
 5. Commit (the lock is released), then one atomic ``_aliases`` request. Every ``remove`` must find the alias where
@@ -15,20 +18,28 @@ searches never see a half-filled index, a failed run leaves the previous version
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from wse_common.db.abstractions import UnitOfWork
 from wse_contracts.index_schema import SCHEMA_VERSION, IndexOptions, parse_version, version_name
 
+from wse_indexer.business.index.embedding_text import EmbeddingTextRules, embedding_text
 from wse_indexer.business.index.html_extractor import ExtractionRules, extract
 from wse_indexer.data_access.abstractions import PageDao
-from wse_indexer.domain.errors import AliasSwitchRejectedError, IndexBuildError, IndexerBusyError, IndexerError
-from wse_indexer.domain.page import IndexDocument, SourcePage
+from wse_indexer.domain.errors import (
+    AliasSwitchRejectedError,
+    EmbeddingError,
+    IndexBuildError,
+    IndexerBusyError,
+    IndexerError,
+)
+from wse_indexer.domain.page import DocumentDraft, IndexDocument, SourcePage
 from wse_indexer.domain.report import IndexReport, SkipReason
-from wse_indexer.integration.abstractions import SearchIndex
+from wse_indexer.integration.abstractions import EmbeddingClient, SearchIndex
 
 _log = logging.getLogger(__name__)
 
@@ -38,6 +49,8 @@ class IndexerOptions:
     alias: str
     index: IndexOptions
     extraction: ExtractionRules
+    embedding_text: EmbeddingTextRules = field(default_factory=EmbeddingTextRules)
+    embedding_concurrency: int = 4
     read_batch_size: int = 100
     bulk_batch_docs: int = 50
     refresh_interval_during_load: str = "-1"
@@ -47,10 +60,13 @@ class IndexerOptions:
 
 
 class WikiIndexerService:
-    def __init__(self, *, pages: PageDao, uow: UnitOfWork, index: SearchIndex, options: IndexerOptions) -> None:
+    def __init__(
+        self, *, pages: PageDao, uow: UnitOfWork, index: SearchIndex, embedder: EmbeddingClient, options: IndexerOptions
+    ) -> None:
         self._pages = pages
         self._uow = uow
         self._index = index
+        self._embedder = embedder
         self._options = options
 
     async def run(self, report: IndexReport | None = None) -> IndexReport:
@@ -112,7 +128,8 @@ class WikiIndexerService:
         while pages := await self._pages.read_batch(after_id, self._options.read_batch_size):
             after_id = pages[-1].id
             report.read += len(pages)
-            documents = [doc for page in pages if (doc := self._document(page, report)) is not None]
+            drafts = [draft for page in pages if (draft := self._draft(page, report)) is not None]
+            documents = await self._embed(drafts, report)
             for chunk in _chunks(documents, self._options.bulk_batch_docs):
                 result = await self._index.bulk_index(report.index, chunk)
                 report.bulk_requests += 1
@@ -123,7 +140,7 @@ class WikiIndexerService:
                 _log.info("bulk sent", extra={"index": report.index, "docs": len(chunk), "indexed": result.indexed})
                 self._check_failures(report)  # stop at once: a broken cluster fails every following chunk too
 
-    def _document(self, page: SourcePage, report: IndexReport) -> IndexDocument | None:
+    def _draft(self, page: SourcePage, report: IndexReport) -> DocumentDraft | None:
         extracted = extract(page.html, self._options.extraction)
         title = extracted.title or page.title
         if extracted.title and page.title and extracted.title != page.title:
@@ -131,11 +148,43 @@ class WikiIndexerService:
             _log.warning("h1 differs from pages.title", extra={"id": page.id, "h1": extracted.title})
         body = extracted.body
         if body and title:
-            return IndexDocument(id=page.id, url=page.url, title=title, body=body)
+            text = embedding_text(title, extracted.lead, body, self._options.embedding_text)
+            if text.from_body:
+                report.embedded_from_body += 1
+                _log.warning("no lead paragraph: the vector is made from the body", extra={"id": page.id})
+            return DocumentDraft(id=page.id, url=page.url, title=title, body=body, embedding_text=text.text)
         reason = SkipReason.NO_CONTENT if body is None else SkipReason.EMPTY_BODY if not body else SkipReason.NO_TITLE
         report.skipped[reason] += 1
         _log.warning("page skipped", extra={"id": page.id, "url": page.url, "reason": reason.value})
         return None
+
+    async def _embed(self, drafts: Sequence[DocumentDraft], report: IndexReport) -> list[IndexDocument]:
+        """One Embed call per document, at most ``embedding_concurrency`` at a time. The first failure cancels the
+        other calls of the batch and fails the run (D-go4-6 A)."""
+        started = time.perf_counter()
+        limit = asyncio.Semaphore(self._options.embedding_concurrency)
+
+        async def one(draft: DocumentDraft) -> IndexDocument:
+            async with limit:
+                vector = tuple(await self._embedder.embed(draft.embedding_text))
+            if len(vector) != self._options.index.embedding_dims:
+                raise EmbeddingError(
+                    f"page {draft.id}: vector of {len(vector)} values, the index expects "
+                    f"{self._options.index.embedding_dims}"
+                )
+            return IndexDocument.of(draft, vector)
+
+        try:
+            async with asyncio.TaskGroup() as group:
+                tasks = [group.create_task(one(draft)) for draft in drafts]
+        except ExceptionGroup as failed:  # surface one cause as the usual IndexerError (exit code 1, no traceback)
+            known = [exc for exc in failed.exceptions if isinstance(exc, IndexerError)]
+            if known:
+                raise known[0] from None
+            raise EmbeddingError(f"embedding failed: {failed.exceptions[0]!r}") from failed
+        report.embedded += len(tasks)
+        report.embedding_s += time.perf_counter() - started
+        return [task.result() for task in tasks]
 
     def _check_failures(self, report: IndexReport) -> None:
         if len(report.failures) > self._options.max_failed_docs:

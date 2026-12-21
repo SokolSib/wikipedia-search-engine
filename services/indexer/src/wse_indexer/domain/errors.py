@@ -25,3 +25,11 @@ class AliasSwitchRejectedError(IndexerError):
 
 class SearchIndexUnavailableError(IndexerError):
     """Elasticsearch cannot be reached or answered with an unexpected error."""
+
+
+class EmbeddingUnavailableError(IndexerError):
+    """embedding-service cannot be reached, is not ready in time or did not answer within the timeout."""
+
+
+class EmbeddingError(IndexerError):
+    """embedding-service rejected the text or failed, or the vector has the wrong size (model != mapping)."""

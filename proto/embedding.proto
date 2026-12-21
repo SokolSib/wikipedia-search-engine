@@ -1,0 +1,19 @@
+// Embedding service contract — exactly the one of the course assignment (HW "Embedding Service").
+// Generated Python code lives in libs/contracts/src/wse_contracts/embedding (decision D5):
+//   uv run poe proto        regenerate
+//   uv run poe proto-check  CI: the committed code matches this file
+syntax = "proto3";
+
+package embedding;
+
+service EmbeddingService {
+  rpc Embed(EmbedRequest) returns (EmbedResponse);
+}
+
+message EmbedRequest {
+  string text = 1;
+}
+
+message EmbedResponse {
+  repeated float vector = 1;
+}

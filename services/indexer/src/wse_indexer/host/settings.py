@@ -9,9 +9,11 @@ from enum import StrEnum
 from typing import Self
 
 from pydantic import Field, model_validator
-from wse_contracts.index_schema import Analyzer
+from wse_contracts.index_schema import Analyzer, VectorIndexType
 from wse_settings import SettingsModel
 from wse_settings.sections import ElasticsearchSettings, LoggingSettings, PostgresSettings
+
+from wse_indexer.business.index.embedding_text import TextSource
 
 SERVICE_NAME = "indexer"
 _INTERVAL = r"^(-1|[1-9][0-9]*(ms|s|m))$"
@@ -67,6 +69,23 @@ class BodySection(SettingsModel):
     max_chars: int = Field(ge=0, le=10_000_000)
 
 
+class EmbeddingSection(SettingsModel):
+    address: str = Field(pattern=r"^[^\s:]+:[0-9]{1,5}$")  # host:port of embedding-service (config/common.yaml)
+    text_source: TextSource  # owner decision go 4 (D-go4-1 B): title + lead paragraphs
+    max_chars: int = Field(ge=100, le=20_000)
+    concurrency: int = Field(ge=1, le=32)
+    timeout_s: float = Field(gt=0, le=120)
+    ready_timeout_s: float = Field(gt=0, le=600)
+    max_message_mb: int = Field(ge=1, le=64)
+
+
+class VectorsSection(SettingsModel):
+    dims: int = Field(ge=1, le=4096)  # dense_vector.dims; the start fails when embedding-service returns another size
+    index_type: VectorIndexType  # owner decision go 4 (D-go4-4 A): hnsw, no quantization
+    hnsw_m: int = Field(ge=2, le=512)
+    hnsw_ef_construction: int = Field(ge=10, le=3200)
+
+
 class IndexerSettings(SettingsModel):
     postgres: PostgresSettings
     elasticsearch: ElasticsearchSettings
@@ -75,3 +94,5 @@ class IndexerSettings(SettingsModel):
     bulk: BulkSection
     read: ReadSection
     body: BodySection
+    embedding: EmbeddingSection
+    vectors: VectorsSection

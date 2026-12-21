@@ -1,0 +1,21 @@
+# embedding-service (services/embedding_service). Overrides config/common.yaml. Every key: docs/tuning.md, section
+# Embedding Service. Env example: EMBEDDING_SERVICE__SERVER__PORT=50052, EMBEDDING_SERVICE__MODEL__TORCH_THREADS=4
+# All keys apply on restart; model.* (except device, torch_threads) change the vectors -> rebuild the index.
+
+model:
+  name: sentence-transformers/all-MiniLM-L6-v2       # assignment; 384 dimensions
+  revision: 1110a243fdf4706b3f48f1d95db1a4f5529b4d41  # Hugging Face commit: the same weights locally, in Docker and CI
+  expected_dims: 384           # = dense_vector.dims of wiki_pages; another value -> the service does not start
+  normalize: true              # L2 to length 1 (D-go4-3 A); similarity stays cosine as in the assignment
+  max_seq_length: 256          # tokens; longer input is truncated by the model (all-MiniLM-L6-v2 window)
+  device: cpu
+  torch_threads: 0             # 0 = torch default (all cores)
+
+server:
+  host: 0.0.0.0
+  port: 50051
+  inference_workers: 1         # parallel inferences; torch already uses all cores for one
+  max_text_chars: 20000        # longer text -> INVALID_ARGUMENT (the model reads ~256 tokens anyway)
+  grpc_max_message_mb: 4
+  warmup_on_start: true        # one inference before the server accepts requests
+  graceful_shutdown_s: 10      # in-flight calls finish after SIGTERM
