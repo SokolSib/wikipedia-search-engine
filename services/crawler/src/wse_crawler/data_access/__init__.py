@@ -1,0 +1,1 @@
+"""Storage of pages (PostgreSQL)."""

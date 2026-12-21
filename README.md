@@ -35,7 +35,7 @@ gRPC-сервис (встроенный inference ES запрещён).
 | Этап | Что | Статус |
 |---|---|---|
 | go 0 | каркас: workspace, конфигурация, общая обвязка, миграции, CI | ✅ |
-| ДЗ 1 | Web Crawler | — |
+| ДЗ 1 | Web Crawler — [`services/crawler`](services/crawler/README.md) | ✅ |
 | ДЗ 2 | Indexer | — |
 | ДЗ 3 | BM25 Search API | — |
 | ДЗ 4 | Embedding Service | — |
@@ -51,14 +51,15 @@ gRPC-сервис (встроенный inference ES запрещён).
 uv sync --all-packages
 export PG_PASSWORD=...                                  # пароль роли wiki
 uv run python -m wse_pages_migrations up                # схема БД
-uv run python -m wse_settings show --service migrations # итоговая конфигурация и источник каждого значения
+uv run python -m wse_crawler                            # обход Википедии в pages (ДЗ 1)
+uv run python -m wse_settings show --service crawler    # итоговая конфигурация и источник каждого значения
 ```
 
 ## Запуск в Docker
 
 ```bash
 cp .env.example .env      # задать PG_PASSWORD
-docker compose up -d      # postgres, elasticsearch, затем one-shot migrations
+docker compose up -d      # postgres, elasticsearch, затем one-shot migrations и crawler
 ```
 
 Compose публикует порты 5432 и 9200 — те же, что у локального портативного стека: перед `docker compose up`

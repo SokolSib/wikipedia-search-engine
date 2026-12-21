@@ -1,0 +1,264 @@
+"""Level-by-level BFS over Wikipedia articles (analysis D-go1-4, D-go1-6, D-go1-7).
+
+- Frontier: one level at a time; the next level is built from the links of the current one **in level order**, so the
+  set of pages does not depend on which worker finished first (only on failures and wiki redirects).
+- Page budget: a download starts only while ``stored + in flight < max_pages``; a failed download gives its slot back
+  to the next URL. ``max_pages`` is never exceeded, even with ``concurrency > 1``.
+- Deduplication: ``seen`` (URLs already queued) before a request, ``claimed`` (canonical URLs already handled) after it.
+  Wikipedia serves a wiki redirect with 200 at the alias URL, so the duplicate is only known from ``<link rel=canonical>``.
+- Resume: pages already in PostgreSQL are never downloaded again — their links come from the stored HTML, and their
+  depth is recomputed by this same BFS (the table has no depth column, owner decision D-go1-1 A). A page stored
+  through a wiki redirect is found by its alias too: the alias is read from the stored HTML ("Redirected from"),
+  so the alias is not requested again (owner decision after QA, D23).
+- Each new page is stored in its own short transaction: an interrupted run leaves consistent data and is resumable.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from dataclasses import dataclass, field
+from urllib.parse import quote
+
+from wse_common.db.abstractions import UnitOfWork
+
+from wse_crawler.business.crawl.page_parser import ParsedPage, parse_page
+from wse_crawler.business.crawl.url_normalizer import UrlNormalizer
+from wse_crawler.data_access.abstractions import PageDao
+from wse_crawler.domain.errors import FetchError, InvalidSeedError
+from wse_crawler.domain.page import CrawlLimits, Page
+from wse_crawler.domain.report import CrawlReport, SkipReason, VisitedPage
+from wse_crawler.integration.abstractions import PageFetcher, RobotsPolicy
+
+_log = logging.getLogger(__name__)
+
+
+class WikiCrawlerService:
+    def __init__(
+        self,
+        *,
+        fetcher: PageFetcher,
+        robots: RobotsPolicy,
+        pages: PageDao,
+        uow: UnitOfWork,
+        normalizer: UrlNormalizer,
+        limits: CrawlLimits,
+        content_selector: str,
+    ) -> None:
+        self._fetcher = fetcher
+        self._robots = robots
+        self._pages = pages
+        self._uow = uow
+        self._normalizer = normalizer
+        self._limits = limits
+        self._content_selector = content_selector
+
+    async def crawl(self, seed: str) -> CrawlReport:
+        seed_url = self._normalizer.normalize(seed)
+        if seed_url is None:
+            raise InvalidSeedError(f"seed {seed!r} is not an article URL on the allowed host")
+        stored = await self._pages.list_urls()
+        run = _Run(stored=stored, budget=_PageBudget(self._limits.max_pages, already_stored=len(stored)))
+        run.aliases = await self._stored_aliases(stored)
+        report = CrawlReport(seed=seed_url)
+        extra = {"seed": seed_url, "already_stored": len(stored), "stored_aliases": len(run.aliases)}
+        _log.info("crawl started", extra={**extra, **_limits(self._limits)})
+
+        level, run.seen = [seed_url], {seed_url}
+        for depth in range(self._limits.max_depth + 1):
+            if not level:
+                break
+            if run.budget.exhausted:
+                # Keep walking: stored pages are restored (no network) so every depth is recomputed and reported;
+                # new URLs are refused by the budget without a request.
+                _log.info("page budget exhausted", extra={"depth": depth, "urls": len(level)})
+            links = await self._visit_level(level, depth, run, report)
+            level = self._next_level(links, run) if depth < self._limits.max_depth else []
+
+        report.stored_total = await self._pages.count()
+        _log.info("crawl finished", extra=report.summary())
+        return report
+
+    async def _visit_level(self, level: list[str], depth: int, run: _Run, report: CrawlReport) -> list[list[str]]:
+        results: list[list[str]] = [[] for _ in level]
+        queue = iter(enumerate(level))  # shared by the workers; next() never awaits, so no two take the same URL
+
+        async def worker() -> None:
+            for index, url in queue:
+                results[index] = await self._visit(url, depth, run, report)
+
+        async with asyncio.TaskGroup() as group:
+            for _ in range(min(self._limits.concurrency, len(level))):
+                group.create_task(worker())
+        _log.info("level done", extra={"depth": depth, "urls": len(level), "stored": run.budget.stored})
+        return results
+
+    @staticmethod
+    def _next_level(links_by_page: list[list[str]], run: _Run) -> list[str]:
+        level: list[str] = []
+        for links in links_by_page:
+            for link in links:
+                if link not in run.seen:
+                    run.seen.add(link)
+                    level.append(link)
+        return level
+
+    async def _visit(self, url: str, depth: int, run: _Run, report: CrawlReport) -> list[str]:
+        if url in run.claimed:  # already handled as the canonical URL of an alias: no second request
+            return _skip(report, url, depth, SkipReason.DUPLICATE, level=logging.DEBUG)
+        if (stored_url := url if url in run.stored else run.aliases.get(url)) is not None:
+            return await self._restore(stored_url, depth, run, report, requested=url)
+        if not self._robots.allowed(url):
+            return _skip(report, url, depth, SkipReason.ROBOTS)
+        if not await run.budget.reserve():
+            return _skip(report, url, depth, SkipReason.LIMIT, level=logging.DEBUG)
+        outcome = _Outcome()
+        try:
+            if url in run.claimed:  # claimed by another worker while this one waited for a slot
+                return _skip(report, url, depth, SkipReason.DUPLICATE, level=logging.DEBUG)
+            return await self._download(url, depth, run, report, outcome)
+        finally:
+            await run.budget.release(saved=outcome.saved)
+
+    async def _download(self, url: str, depth: int, run: _Run, report: CrawlReport, outcome: _Outcome) -> list[str]:
+        """Fetch, deduplicate by canonical URL, store. Called with a reserved budget slot."""
+        report.requests += 1
+        try:
+            fetched = await self._fetcher.fetch(url)
+        except FetchError as exc:
+            return _skip(report, url, depth, exc.reason, detail=exc.detail, level=logging.WARNING)
+
+        parsed = parse_page(fetched.html, self._content_selector)
+        canonical = self._canonical(parsed, fetched.final_url)
+        if canonical is None:
+            return _skip(report, url, depth, SkipReason.NOT_ARTICLE, detail=f"final url {fetched.final_url}")
+        run.seen.add(canonical)
+        if canonical in run.claimed:
+            return _skip(report, url, depth, SkipReason.DUPLICATE, detail=f"canonical {canonical}")
+        run.claimed.add(canonical)
+
+        if canonical not in run.stored:
+            page = Page(url=canonical, title=parsed.title, html=fetched.html, status=fetched.status)
+            async with self._uow.transaction():
+                outcome.saved = await self._pages.insert(page)
+        visited = VisitedPage(url=canonical, depth=depth, title=parsed.title)
+        if outcome.saved:
+            run.stored.add(canonical)
+            report.saved.append(visited)
+            _log.info("page saved", extra={"url": canonical, "depth": depth, "status": fetched.status})
+        else:  # alias of a page stored earlier (resume) or by a concurrent run: no new row, links still count
+            report.restored.append(visited)
+            _log.info("page already stored", extra={"url": canonical, "requested": url, "depth": depth})
+        return self._links(parsed, fetched.final_url, canonical, depth, report)
+
+    async def _restore(self, url: str, depth: int, run: _Run, report: CrawlReport, *, requested: str) -> list[str]:
+        """A page from an earlier run, reached by its own URL or by an alias known from the stored HTML (``requested``):
+        take its links from PostgreSQL, no request to Wikipedia."""
+        if requested != url:
+            run.seen.add(url)
+            if url in run.claimed:
+                return _skip(
+                    report, requested, depth, SkipReason.DUPLICATE, detail=f"canonical {url}", level=logging.DEBUG
+                )
+        run.claimed.add(url)
+        html = await self._pages.get_html(url)
+        if html is None:  # removed after list_urls(); not ours to re-download in this run
+            _log.warning("stored page disappeared", extra={"url": url, "depth": depth})
+            return []
+        parsed = parse_page(html, self._content_selector)
+        report.restored.append(VisitedPage(url=url, depth=depth, title=parsed.title))
+        _log.info("page restored from storage", extra={"url": url, "depth": depth})
+        return self._links(parsed, url, url, depth, report)
+
+    async def _stored_aliases(self, stored: set[str]) -> dict[str, str]:
+        """Alias URL -> stored canonical URL, from the "Redirected from" mark the stored HTML carries.
+
+        Reads every stored page once at start; fine for the course limits, a full-scale crawler would keep the alias
+        in its own table (crawler README, "what breaks at web scale").
+        """
+        aliases: dict[str, str] = {}
+        for url in sorted(stored):
+            html = await self._pages.get_html(url)
+            alias_title = parse_page(html, self._content_selector).redirected_from if html else None
+            alias = self._normalizer.normalize(f"/wiki/{quote(alias_title)}", url) if alias_title else None
+            if alias is not None and alias != url and alias not in stored:
+                aliases[alias] = url
+        return aliases
+
+    def _canonical(self, parsed: ParsedPage, final_url: str) -> str | None:
+        """The page's own canonical link decides; only a page without one falls back to the final URL.
+
+        A canonical outside the articles (``Category:``, ``File:`` behind an ``Image:`` alias, another host) means the
+        page is not an article: ``None`` -> skipped as ``not_article``, never stored under the alias URL.
+        """
+        if parsed.canonical_href:
+            return self._normalizer.normalize(parsed.canonical_href, final_url)
+        return self._normalizer.normalize(final_url)
+
+    def _links(self, parsed: ParsedPage, base_url: str, own_url: str, depth: int, report: CrawlReport) -> list[str]:
+        if depth >= self._limits.max_depth:
+            return []  # pages at max depth are stored, their links are not followed
+        links: dict[str, None] = {}  # ordered set
+        for href in parsed.hrefs:
+            if href.startswith("#"):
+                continue  # in-page anchor (footnotes, sections): neither a link nor a filtered one
+            url = self._normalizer.normalize(href, base_url)
+            if url is None:
+                report.filtered_links += 1
+            elif url != own_url:  # self-link
+                links[url] = None
+        return list(links)
+
+
+@dataclass(slots=True)
+class _Outcome:
+    saved: bool = False  # a new row was inserted: the reserved slot is consumed, not returned
+
+
+@dataclass(slots=True)
+class _Run:
+    stored: set[str]  # canonical URLs in pages
+    budget: _PageBudget
+    seen: set[str] = field(default_factory=set)  # URLs ever queued (requested and canonical)
+    claimed: set[str] = field(default_factory=set)  # canonical URLs whose page was handled in this run
+    aliases: dict[str, str] = field(default_factory=dict)  # alias URL -> stored canonical URL (from stored HTML)
+
+
+class _PageBudget:
+    """``stored + in_flight <= max_pages``: a request starts only with a free slot; a failed one returns it."""
+
+    def __init__(self, max_pages: int, *, already_stored: int) -> None:
+        self._max = max_pages
+        self.stored = already_stored
+        self._in_flight = 0
+        self._changed = asyncio.Condition()
+
+    @property
+    def exhausted(self) -> bool:
+        return self.stored >= self._max
+
+    async def reserve(self) -> bool:
+        async with self._changed:
+            await self._changed.wait_for(lambda: self.exhausted or self.stored + self._in_flight < self._max)
+            if self.exhausted:
+                return False
+            self._in_flight += 1
+            return True
+
+    async def release(self, *, saved: bool) -> None:
+        async with self._changed:
+            self._in_flight -= 1
+            self.stored += int(saved)
+            self._changed.notify_all()
+
+
+def _skip(
+    report: CrawlReport, url: str, depth: int, reason: SkipReason, *, detail: str = "", level: int = logging.INFO
+) -> list[str]:
+    report.skipped[reason] += 1
+    _log.log(level, "url skipped", extra={"url": url, "depth": depth, "reason": reason.value, "detail": detail})
+    return []
+
+
+def _limits(limits: CrawlLimits) -> dict[str, int]:
+    return {"max_depth": limits.max_depth, "max_pages": limits.max_pages, "concurrency": limits.concurrency}

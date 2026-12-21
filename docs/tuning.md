@@ -37,20 +37,26 @@
 
 ## Crawler (`config/crawler.yaml`) — go 1
 
-| Ключ | По умолчанию | Когда | Зачем | Статус |
-|---|---|---|---|---|
-| `crawl.seed_url` | `https://en.wikipedia.org/wiki/Elasticsearch` | run | стартовая страница (ДЗ) | 📋 |
-| `crawl.max_depth` | 2 | run | глубина BFS (ДЗ) | 📋 |
-| `crawl.max_pages` | 100 | run | лимит страниц (ДЗ) | 📋 |
-| `crawl.allowed_host` | `en.wikipedia.org` | run | не уходить на другие языки и домены | 📋 |
-| `crawl.excluded_namespaces` | `Special, File, Help, Talk, User, Wikipedia, Template, Category, Portal, Draft, Module, MediaWiki, TimedText` | run | только статьи | 📋 |
-| `http.concurrency` | 4 | run | параллельные загрузки | 📋 |
-| `http.rate_limit_rps` | 2 | run | вежливость к Википедии | 📋 |
-| `http.request_timeout_s` | 10 | run | таймаут HTTP | 📋 |
-| `http.max_retries` / `backoff_base_s` | 3 / 0.5 | run | ретраи на 429/5xx/сеть | 📋 |
-| `http.user_agent` | `wikipedia-search-engine/<ver> (+<repo url>)` | run | требование Wikimedia | 📋 |
-| `http.respect_robots` | true | run | robots.txt | 📋 |
-| `http.max_html_bytes` | 5 MB | run | защита от гигантских ответов | 📋 |
+Env: `CRAWLER__<SECTION>__<KEY>`. Значения утверждены владельцем на анализе go 1.
+
+| Ключ | По умолчанию | Диапазон | Когда | На что влияет | Статус |
+|---|---|---|---|---|---|
+| `crawl.seed_url` | `https://en.wikipedia.org/wiki/Elasticsearch` | `https://`, хост = `allowed_host` | run | стартовая страница (ДЗ); CLI `--seed` перекрывает | ✅ |
+| `crawl.max_depth` | 2 | 0–10 | run | глубина BFS (ДЗ), seed = 0; ссылки страниц этой глубины не извлекаются | ✅ |
+| `crawl.max_pages` | 100 | 1–100 000 | run | лимит строк в `pages` (ДЗ); возобновлённый обход докачивает до того же числа | ✅ |
+| `crawl.allowed_host` | `en.wikipedia.org` | непустой | run | не уходить на другие языки и сайты | ✅ |
+| `crawl.excluded_namespaces` | `Special, File, Help, Talk, User, Wikipedia, Template, Category, Portal, Draft, Module, MediaWiki, TimedText, Image, Media, Project, WP, CAT` | список | run | только статьи; все `<NS> talk` — правилом в коде | ✅ |
+| `crawl.content_selector` | `#mw-content-text` | CSS | run | откуда брать ссылки (тело статьи, без меню и подвала) | ✅ |
+| `http.concurrency` | 4 | 1–16 | run | параллельные загрузки; лимит RPS ограничивает сильнее | ✅ |
+| `http.rate_limit_rps` | 2 | 0.1–20 | run | вежливость: стартов запросов в секунду на всех воркеров; 100 страниц ≈ 50 с | ✅ |
+| `http.request_timeout_s` | 10 | 1–120 | run | таймаут HTTP (connect/read/write/pool) | ✅ |
+| `http.max_retries` | 3 | 0–10 | run | ретраи только 429 / 5xx / сеть | ✅ |
+| `http.backoff_base_s` | 0.5 | 0.1–10, ≤ `max_backoff_s` | run | экспоненциальный backoff с джиттером | ✅ |
+| `http.max_backoff_s` | 30 | 1–300 | run | потолок backoff и `Retry-After` | ✅ |
+| `http.max_redirects` | 5 | 0–20 | run | HTTP-редиректы (регистр заголовка → 301) | ✅ |
+| `http.user_agent` | `wikipedia-search-engine/0.1.0 (+https://github.com/SokolSib/wikipedia-search-engine)` | непустой | run | политика Wikimedia; код дописывает `httpx/<версия>` | ✅ |
+| `http.respect_robots` | true | bool | run | robots.txt (RFC 9309); `false` — только для локальных стабов | ✅ |
+| `http.max_html_bytes` | 5 242 880 | 64 KiB–50 MiB | run | защита от гигантских ответов (поток обрывается) | ✅ |
 
 ## Indexer (`config/indexer.yaml`) — go 2, go 4
 

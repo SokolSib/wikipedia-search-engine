@@ -11,6 +11,7 @@ dependencies = [
     "wse-common",
     "wse-contracts",
     "wse-pages-migrations",
+    "wse-crawler",
 ]
 
 [dependency-groups]
@@ -35,6 +36,7 @@ wse-settings = { workspace = true }
 wse-common = { workspace = true }
 wse-contracts = { workspace = true }
 wse-pages-migrations = { workspace = true }
+wse-crawler = { workspace = true }
 
 # ---------------------------------------------------------------- tasks (D9)
 # `uv run poe check` runs exactly what CI runs.
@@ -87,7 +89,7 @@ ignore = [
 python_version = "3.14"
 strict = true
 plugins = ["pydantic.mypy"]
-files = ["libs", "db", "tests", "conftest.py"]
+files = ["libs", "db", "services", "tests", "conftest.py"]
 explicit_package_bases = true
 mypy_path = [
     "libs/settings/src",
@@ -95,6 +97,8 @@ mypy_path = [
     "libs/contracts/src",
     "db/wse_pages_migrations/src",
     "db/wse_pages_migrations/tests",
+    "services/crawler/src",
+    "services/crawler/tests",
 ]
 exclude = ['/build/', '/\.venv/']
 warn_unreachable = true
@@ -107,9 +111,9 @@ warn_required_dynamic_aliases = true
 # ---------------------------------------------------------------- pytest
 [tool.pytest.ini_options]
 minversion = "9.0"
-testpaths = ["tests", "libs", "db"]
-# Test helpers shared by unit and integration tests of the migrations project.
-pythonpath = ["db/wse_pages_migrations/tests"]
+testpaths = ["tests", "libs", "db", "services"]
+# Test helpers shared by unit and integration tests (plain modules: one conftest.py per repository, see AGENTS.md).
+pythonpath = ["db/wse_pages_migrations/tests", "services/crawler/tests"]
 addopts = ["--strict-markers", "--strict-config", "--import-mode=importlib", "-ra"]
 markers = [
     "unit: pure logic, no network or infrastructure",
@@ -123,14 +127,14 @@ filterwarnings = ["error"]
 
 # ---------------------------------------------------------------- import-linter (architecture.md §1)
 [tool.importlinter]
-root_packages = ["wse_settings", "wse_common", "wse_contracts", "wse_pages_migrations"]
+root_packages = ["wse_settings", "wse_common", "wse_contracts", "wse_pages_migrations", "wse_crawler"]
 include_external_packages = true
 
 [[tool.importlinter.contracts]]
 name = "Shared libraries do not depend on applications"
 type = "forbidden"
 source_modules = ["wse_settings", "wse_common", "wse_contracts"]
-forbidden_modules = ["wse_pages_migrations"]
+forbidden_modules = ["wse_pages_migrations", "wse_crawler"]
 
 [[tool.importlinter.contracts]]
 name = "Contracts are pure: no shared runtime libraries"
@@ -143,6 +147,30 @@ name = "Settings library has no infrastructure dependencies"
 type = "forbidden"
 source_modules = ["wse_settings"]
 forbidden_modules = ["wse_common", "psycopg", "psycopg_pool"]
+
+[[tool.importlinter.contracts]]
+name = "crawler: layers"
+type = "layers"
+containers = ["wse_crawler"]
+layers = ["host", "business", "data_access | integration", "domain"]
+
+[[tool.importlinter.contracts]]
+name = "crawler: business sees only abstractions"
+type = "forbidden"
+source_modules = ["wse_crawler.business"]
+forbidden_modules = ["wse_crawler.data_access.postgres", "wse_crawler.integration.wikipedia", "httpx", "protego", "psycopg"]
+
+[[tool.importlinter.contracts]]
+name = "crawler: domain is infrastructure-free"
+type = "forbidden"
+source_modules = ["wse_crawler.domain"]
+forbidden_modules = ["psycopg", "psycopg_pool", "elasticsearch", "fastapi", "grpc", "httpx", "selectolax", "protego", "wse_common"]
+
+[[tool.importlinter.contracts]]
+name = "Applications are independent: crawler does not use the migrations project"
+type = "forbidden"
+source_modules = ["wse_crawler"]
+forbidden_modules = ["wse_pages_migrations"]
 
 # Template for every service (added in its stage, see AGENTS.md):
 #
