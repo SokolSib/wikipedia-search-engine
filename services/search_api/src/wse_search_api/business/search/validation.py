@@ -7,6 +7,7 @@ with an error ``api`` turns into 422 (analysis D-go3-2).
 from __future__ import annotations
 
 import dataclasses
+import math
 import types
 import typing
 from typing import Any
@@ -62,4 +63,9 @@ def split_overrides(overrides: dict[str, object], *groups: type) -> list[dict[st
 def _coerce(hint: Any, value: str | float) -> object:
     if isinstance(hint, types.UnionType):  # float | None: the overrides never carry None
         hint = next(arg for arg in typing.get_args(hint) if arg is not types.NoneType)
-    return hint(value)
+    if hint is int and isinstance(value, float) and not value.is_integer():
+        raise ValueError("not an integer")  # int(15.9) would silently be 15
+    coerced = hint(value)
+    if isinstance(coerced, float) and not math.isfinite(coerced):
+        raise ValueError("not a finite number")  # a NaN weight would make the RRF order arbitrary
+    return coerced

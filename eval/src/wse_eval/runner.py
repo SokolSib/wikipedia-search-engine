@@ -87,13 +87,22 @@ def run_eval(
 
 
 ENDPOINTS = ("search", "semantic", "hybrid")
+WINDOW_PARAMS = ("q", "from", "size", "k")  # set by eval itself from --k / --depth
+
+
+def check_request(params: Mapping[str, str], endpoint: str) -> None:
+    """``ValueError`` before any request: an unknown endpoint, or a ``--param`` that would move the evaluated window
+    (``from=5`` would score page 2 while the report claims the top K)."""
+    if endpoint not in ENDPOINTS:
+        raise ValueError(f"endpoint must be one of {', '.join(ENDPOINTS)}, got {endpoint!r}")
+    if clash := sorted(set(params) & set(WINDOW_PARAMS)):
+        raise ValueError(f"parameters {', '.join(clash)} are set by eval (--k, --depth), not by --param")
 
 
 def search(
     client: httpx.Client, text: str, *, size: int, params: Mapping[str, str], endpoint: str = "search"
 ) -> tuple[tuple[str, ...], float]:
-    if endpoint not in ENDPOINTS:
-        raise ValueError(f"endpoint must be one of {', '.join(ENDPOINTS)}, got {endpoint!r}")
+    check_request(params, endpoint)
     window = {"from": 0, "size": size} if endpoint == "search" else {"k": size}
     started = time.perf_counter()
     response = client.get(f"/{endpoint}", params={"q": text, **window, **params})

@@ -56,11 +56,11 @@ uv run python -m wse_eval pool --depth 20 --param-set "endpoint=semantic" --para
 
 **Версия 2 (go 5, D-go5-8 A).** Пул дополнен топ-20 `/semantic`, `/hybrid` и `/hybrid` без `minimum_should_match` —
 иначе kNN оценивался бы по разметке, подогнанной под BM25. По тем же правилам размечены только статьи, которых не
-показывала ни одна BM25-конфигурация: 220 новых кандидатов, оценку 1 получили 8 (среди них `OpenSearch_(software)`
-у q03 и q13, `Search_engine_indexing` у q04). Заодно закрыты спорные оценки, найденные саморевью go 3:
+показывала ни одна BM25-конфигурация: 220 новых кандидатов, оценку 1 получили 5 (`OpenSearch_(software)` у q03 и
+q13, `Search_engine_indexing` у q04, `Frances_Spence` и `Kathleen_Antonelli` у q06). Заодно закрыты спорные оценки,
+найденные саморевью go 3 (эти статьи были в пуле BM25):
 - q02: `Distributed_transaction` и `Shard_(database_architecture)` 2 → 1 (часть предмета, а не предмет);
-- q06 `who wrote the first computer program`: + `Plankalkül`, `Konrad_Zuse`, `ENIAC`, `Jean_Bartik`, `Frances_Spence`,
-  `Kathleen_Antonelli` — 1;
+- q06 `who wrote the first computer program`: + `Plankalkül`, `Konrad_Zuse`, `ENIAC`, `Jean_Bartik` — 1;
 - q24 `how to become a programmer`: + `Software_development` — 1.
 
 Поэтому метрики go 3 (набор v1) и go 5 (v2) не сравниваются напрямую — BM25 пересчитан на v2 (журнал подбора).

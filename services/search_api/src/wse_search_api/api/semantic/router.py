@@ -8,9 +8,10 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query
 
 from wse_search_api.api.dependencies import SemanticServiceDep
+from wse_search_api.api.query_params import only_query_params
 from wse_search_api.api.search.dto import ErrorResponse
 from wse_search_api.api.semantic.dto import RankedResponse
 from wse_search_api.api.semantic.mapping import to_ranked_dto
@@ -20,7 +21,9 @@ router = APIRouter(tags=["semantic"])
 
 ERRORS: dict[int | str, dict[str, object]] = {status: {"model": ErrorResponse} for status in (422, 502, 503, 504)}
 DEBUG = "Debug only (debug.allow_param_overrides: true); otherwise 422"
-KParam = Annotated[int | None, Query(description="Number of documents in the answer (default from config)")]
+KParam = Annotated[
+    int | None, Query(ge=1, description="Number of documents in the answer, 1..knn.max_k (default from config)")
+]
 NumCandidatesParam = Annotated[
     int | None, Query(ge=1, le=MAX_NUM_CANDIDATES, description=DEBUG + "; kNN candidates per shard, >= k")
 ]
@@ -31,6 +34,7 @@ SimilarityParam = Annotated[float | None, Query(ge=-1, le=1, description=DEBUG +
     "/semantic",
     response_model=RankedResponse,
     responses=ERRORS,
+    dependencies=[Depends(only_query_params(("q", "k", "num_candidates", "similarity")))],
     summary="Semantic search: embedding of q over gRPC, kNN on the embedding field",
 )
 async def semantic(

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import pytest
+from wse_contracts.index_schema import FIELDS
+from wse_search_api.business.semantic import knn_query_builder
 from wse_search_api.business.semantic.knn_query_builder import build_knn_body
 from wse_search_api.domain.query import KnnParams
 
@@ -37,3 +39,7 @@ def test_similarity_is_sent_only_when_set() -> None:
     assert "similarity" not in build_knn_body([0.0], k=1, params=KnnParams(), timeout_ms=1)["knn"]
     body = build_knn_body([0.0], k=1, params=KnnParams(similarity=0.3), timeout_ms=1)
     assert body["knn"]["similarity"] == 0.3
+
+
+def test_the_vector_field_is_the_one_of_the_index_schema() -> None:
+    assert knn_query_builder.EMBEDDING_FIELD in FIELDS

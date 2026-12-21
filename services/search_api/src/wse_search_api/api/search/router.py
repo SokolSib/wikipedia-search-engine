@@ -8,9 +8,10 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query
 
 from wse_search_api.api.dependencies import SearchServiceDep
+from wse_search_api.api.query_params import only_query_params
 from wse_search_api.api.search.dto import DEBUG_ONLY, Bm25Overrides, ErrorResponse, SearchResponse
 from wse_search_api.api.search.mapping import to_dto
 
@@ -24,6 +25,7 @@ _ERRORS: dict[int | str, dict[str, object]] = {status: {"model": ErrorResponse} 
     response_model=SearchResponse,
     response_model_exclude_none=True,
     responses=_ERRORS,
+    dependencies=[Depends(only_query_params(("q", "from", "size", "explain"), Bm25Overrides.model_fields))],
     summary="BM25 search: multi_match over title^3 and body^1",
 )
 async def search(

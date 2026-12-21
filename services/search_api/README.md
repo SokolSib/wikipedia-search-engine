@@ -64,7 +64,7 @@ GET /semantic?q=how search engines work&k=10
 | 503 | `index_unavailable` / `search_unavailable` | нет алиаса `wiki_pages` / Elasticsearch недоступен |
 | 504 | `search_timeout` | поиск не уложился в `search.timeout_ms` (частичную выдачу не отдаём) или клиент не дождался ES за `search.request_timeout_ms` — сюда же попадают таймаут соединения и ожидание свободного соединения пула (`search.connections_per_node`) |
 | 502 | `search_backend_error` | Elasticsearch ответил ошибкой или упал на части шардов (частичную выдачу не отдаём) |
-| 422 | `validation_error` | `k` вне 1..50; `num_candidates` < `k` или > 10000; `window` < `k` у `/hybrid` |
+| 422 | `validation_error` | `k` вне 1..50; `num_candidates` < `k` (у `/hybrid` — < `window`) или > 10000; `window` < `k` у `/hybrid`; оба веса 0; неизвестный параметр запроса (`unknown parameters: …`) |
 | 503 | `embedding_unavailable` | embedding-service недоступен или перегружен (`/semantic`, `/hybrid`) |
 | 504 | `embedding_timeout` | вектор запроса не получен за `embedding.timeout_ms` |
 | 502 | `embedding_error` | embedding-service отклонил запрос или вернул вектор не той размерности |
@@ -72,6 +72,10 @@ GET /semantic?q=how search engines work&k=10
 ES перегружен (429, 503 от кластера) — тоже 503 `search_unavailable`. Подробности ошибки ES (адреса узлов) пишутся в
 лог, клиенту — короткое сообщение. `/health` и `/ready` отвечают и на `HEAD` (пробы балансировщика), 405 несёт `Allow`. `total` точен до 10 000 совпадений, дальше —
 нижняя граница (умолчание ES `track_total_hits`).
+
+Сроки `/semantic` и `/hybrid` складываются по шагам: вектор — до `embedding.timeout_ms` (300 мс), затем поиск — до
+`search.request_timeout_ms` (1 с); общего дедлайна нет, худший случай ≈ 1.3 с (D47). `/hybrid` держит на запрос два
+соединения пула ES (`search.connections_per_node`).
 
 ### Debug-режим (только для подбора и отладки)
 
@@ -82,7 +86,8 @@ ES перегружен (429, 503 от кластера) — тоже 503 `searc
 Границы те же, что у конфигурации (`title_boost` ≤ 20, `fuzziness_max_terms` ≤ 32).
 
 Там же `/semantic` принимает `num_candidates` (k..10000) и `similarity` (−1..1, порог сырого косинуса), а `/hybrid` —
-ещё `rank_constant` (1..1000), `window` (1..200), `bm25_weight`/`knn_weight` (0..20; 0 выключает ветку) и параметры
+ещё `rank_constant` (1..1000), `window` (1..200), `bm25_weight`/`knn_weight` (0..20; 0 выключает ветку — она не
+выполняется, оба 0 — 422) и параметры
 BM25-ветки, как у `/search`. Ими пользуется `eval` (`--param`).
 
 ## Запрос к Elasticsearch

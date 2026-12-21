@@ -19,7 +19,7 @@ import httpx
 import yaml
 
 from wse_eval.golden import load_golden
-from wse_eval.runner import ENDPOINTS, EvalReport, run_eval, search
+from wse_eval.runner import ENDPOINTS, EvalReport, check_request, run_eval, search
 
 DEFAULT_QUERIES = Path("eval/queries.yaml")
 
@@ -30,6 +30,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         queries = load_golden(args.queries)
         params_sets = [_params(raw) for raw in (args.param_set or [""])] if args.command == "pool" else []
         params = _params(",".join(args.param or [])) if args.command == "run" else {}
+        # bad arguments are exit code 2 before any request, not "search-api unreachable" (1) halfway through a pool
+        if args.command == "run":
+            check_request(params, args.endpoint)
+        for params_set in params_sets:
+            overrides = dict(params_set)
+            check_request(overrides, overrides.pop("endpoint", "search"))
     except (OSError, ValueError, KeyError, yaml.YAMLError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2

@@ -132,3 +132,28 @@ async def test_hybrid_debug_overrides_reach_each_branch() -> None:
 async def test_hybrid_rejects_unknown_overrides() -> None:
     with pytest.raises(InvalidQueryError, match="unknown parameters: nope"):
         await hybrid_service(debug=True).hybrid("x", k=5, overrides={"nope": 1})
+
+
+async def test_a_branch_of_weight_0_is_not_run() -> None:
+    # knn off: embedding-service down does not matter, nothing is embedded
+    index = FakeSearchIndex(page=page("Elasticsearch", "Kibana"))
+    embedder = FakeEmbedder(error=EmbeddingUnavailableError("down"))
+    result = await hybrid_service(index, embedder, hybrid=HybridParams(knn_weight=0.0)).hybrid("x", k=2)
+    assert [item.title for item in result.hits] == ["Elasticsearch", "Kibana"]
+    assert embedder.texts == []
+    assert ["knn" in body for body in index.bodies] == [False]
+
+    # bm25 off: only the kNN search is sent
+    index = FakeSearchIndex(knn_page=page("Lucene"))
+    result = await hybrid_service(index, hybrid=HybridParams(bm25_weight=0.0)).hybrid("x", k=2)
+    assert [item.title for item in result.hits] == ["Lucene"]
+    assert ["knn" in body for body in index.bodies] == [True]
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [{"num_candidates": 15.9}, {"knn_weight": "nan"}, {"similarity": float("inf")}, {"window": "1e3"}],
+)
+async def test_override_values_are_exact_and_finite(overrides: dict[str, object]) -> None:
+    with pytest.raises(InvalidQueryError, match="invalid value"):
+        await hybrid_service(debug=True).hybrid("x", k=5, overrides=overrides)

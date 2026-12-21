@@ -86,3 +86,13 @@ async def test_nobody_listening_is_unavailable() -> None:
             await client.wait_ready(0.3)
         with pytest.raises(EmbeddingServiceUnavailableError):  # UNAVAILABLE, or the deadline while connecting (Windows)
             await client.embed("text")
+
+
+async def test_a_closed_channel_is_unavailable_not_a_crash() -> None:
+    # a /semantic request still running while search-api shuts down must not become a 500
+    async with open_channel("127.0.0.1:1", max_message_mb=4) as channel:
+        client = EmbeddingServiceClient(channel, address="127.0.0.1:1", timeout_s=0.5)
+    with pytest.raises(EmbeddingServiceUnavailableError, match="closed"):
+        await client.embed("text")
+    with pytest.raises(EmbeddingServiceUnavailableError, match="closed"):
+        await client.wait_ready(0.3)

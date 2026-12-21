@@ -70,7 +70,13 @@ def fake_embedding_server_in_thread(behaviour: EmbeddingServerBehaviour) -> Iter
     thread.start()
     server = fake_embedding_server(behaviour)
     try:
-        address = asyncio.run_coroutine_threadsafe(server.__aenter__(), loop).result(timeout=10)
+        entering = asyncio.run_coroutine_threadsafe(server.__aenter__(), loop)
+        try:
+            address = entering.result(timeout=10)
+        except BaseException:
+            entering.cancel()  # a slow start must not leave a bound port behind
+            asyncio.run_coroutine_threadsafe(server.__aexit__(None, None, None), loop).result(timeout=10)
+            raise
         try:
             yield address
         finally:
@@ -78,4 +84,5 @@ def fake_embedding_server_in_thread(behaviour: EmbeddingServerBehaviour) -> Iter
     finally:
         loop.call_soon_threadsafe(loop.stop)
         thread.join(timeout=10)
-        loop.close()
+        if not thread.is_alive():  # closing a running loop would replace the real error with a RuntimeError
+            loop.close()

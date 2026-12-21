@@ -160,3 +160,23 @@ def test_openapi_documents_both_endpoints(client: TestClient) -> None:
     assert {"/search", "/semantic", "/hybrid"} <= set(paths)
     names = {parameter["name"] for parameter in paths["/hybrid"]["get"]["parameters"]}
     assert {"q", "k", "rank_constant", "window", "title_boost", "minimum_should_match"} <= names
+
+
+@pytest.mark.parametrize("debug", [False, True])
+@pytest.mark.parametrize(
+    ("path", "params", "unknown"),
+    [
+        ("/semantic", {"q": "x", "minimum_should_match": ""}, "minimum_should_match"),  # a BM25 knob on kNN
+        ("/semantic", {"q": "x", "size": 20}, "size"),
+        ("/search", {"q": "x", "rank_constant": 10}, "rank_constant"),
+        ("/hybrid", {"q": "x", "rank_constnt": 10}, "rank_constnt"),  # a typo
+    ],
+)
+def test_unknown_parameters_are_422_not_ignored(
+    index: FakeSearchIndex, debug: bool, path: str, params: dict[str, str | int], unknown: str
+) -> None:
+    for client in client_for(index, debug=debug):
+        response = client.get(path, params=params)
+    assert response.status_code == 422
+    assert response.json()["error"] == {"code": "validation_error", "message": f"unknown parameters: {unknown}"}
+    assert index.bodies == []

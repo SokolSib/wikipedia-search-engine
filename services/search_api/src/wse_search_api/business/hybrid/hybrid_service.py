@@ -10,7 +10,9 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+from collections.abc import Callable, Coroutine
 from dataclasses import dataclass
+from typing import Any
 
 from wse_search_api.business.hybrid.rrf import Ranking, fuse
 from wse_search_api.business.search.query_builder import build_search_body
@@ -76,20 +78,24 @@ class WikiHybridService:
             vector = await self._embedder.embed(query.text)
             return await self._index.search(build_knn_body(vector, k=window, params=query.knn, timeout_ms=timeout_ms))
 
+        # A branch of weight 0 is off: it is not run at all, so its failure (embedding-service down) cannot fail the
+        # request and its cost is not paid (validation keeps at least one branch on).
+        branches: dict[str, tuple[float, Callable[[], Coroutine[Any, Any, SearchPage]]]] = {
+            "bm25": (query.hybrid.bm25_weight, lambda: self._index.search(lexical_body)),
+            "knn": (query.hybrid.knn_weight, semantic),
+        }
         try:
             async with asyncio.TaskGroup() as group:  # the first failure cancels the other branch
-                lexical_task = group.create_task(self._index.search(lexical_body))
-                semantic_task = group.create_task(semantic())
+                tasks = {
+                    name: (weight, group.create_task(run())) for name, (weight, run) in branches.items() if weight > 0
+                }
         except ExceptionGroup as failed:
             # api maps one domain error to one status; the group would become a 500. The first failure is the cause
             # (the other branch was cancelled), its own traceback is kept on the exception.
             raise failed.exceptions[0] from None
-        lexical, semantic_page = lexical_task.result(), semantic_task.result()
+        pages = {name: task.result() for name, (_, task) in tasks.items()}
         hits = fuse(
-            [
-                Ranking(lexical.hits, query.hybrid.bm25_weight),
-                Ranking(semantic_page.hits, query.hybrid.knn_weight),
-            ],
+            [Ranking(pages[name].hits, weight) for name, (weight, _) in tasks.items()],
             rank_constant=query.hybrid.rank_constant,
             limit=query.k,
         )
@@ -99,8 +105,8 @@ class WikiHybridService:
                 "q": query.text[:LOGGED_QUERY_CHARS],
                 "k": query.k,
                 "window": window,
-                "bm25_hits": len(lexical.hits),
-                "knn_hits": len(semantic_page.hits),
+                "bm25_hits": len(pages["bm25"].hits) if "bm25" in pages else None,
+                "knn_hits": len(pages["knn"].hits) if "knn" in pages else None,
                 "hits": len(hits),
                 "took_ms": round((time.perf_counter() - started) * 1000, 1),
                 "overrides": sorted(overrides) if overrides else None,

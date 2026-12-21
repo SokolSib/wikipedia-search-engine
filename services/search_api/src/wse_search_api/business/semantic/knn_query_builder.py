@@ -11,10 +11,10 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
-from wse_contracts.index_schema import EMBEDDING_FIELD
-
 from wse_search_api.business.search.query_builder import SOURCE_FIELDS
 from wse_search_api.domain.query import KnnParams
+
+EMBEDDING_FIELD = "embedding"  # as TITLE_FIELD in the BM25 builder: business knows the index fields by name (unit test)
 
 
 def build_knn_body(vector: Sequence[float], *, k: int, params: KnnParams, timeout_ms: int) -> dict[str, Any]:

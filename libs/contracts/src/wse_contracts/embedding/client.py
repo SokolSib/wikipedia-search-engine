@@ -19,8 +19,10 @@ from wse_contracts.embedding import EMBED_METHOD, EmbedRequest, EmbedResponse
 
 _MB = 1024 * 1024
 # The service is reachable but cannot answer now: the caller may try later (503/504), the request itself is fine.
-# RESOURCE_EXHAUSTED is also what the client's own max_receive_message_length check raises; a 384-float answer is
-# ~2 KB against the 4 MB limit, so here it means the server's max_concurrent_rpcs (overload).
+# RESOURCE_EXHAUSTED is also what the client's own message limits raise (answer or request over max_*_message_length).
+# A 384-float answer is ~2 KB and the callers cap the text (indexer embedding.max_chars, search-api query.max_len)
+# against the 4 MB limit, so here it means the server's max_concurrent_rpcs (overload); lifting those caps would
+# turn a permanent error into a "try later" one.
 _UNAVAILABLE = frozenset({grpc.StatusCode.UNAVAILABLE, grpc.StatusCode.CANCELLED, grpc.StatusCode.RESOURCE_EXHAUSTED})
 
 
@@ -75,6 +77,8 @@ class EmbeddingServiceClient:
         """Waits until the channel is READY; ``EmbeddingServiceUnavailableError`` after ``timeout_s``."""
         try:
             await asyncio.wait_for(self._channel.channel_ready(), timeout=timeout_s)
+        except grpc.aio.UsageError as exc:  # the channel is closed: only while the caller shuts down
+            raise EmbeddingServiceUnavailableError(f"embedding-service channel to {self._address} is closed") from exc
         except TimeoutError as exc:
             raise EmbeddingServiceUnavailableError(
                 f"embedding-service at {self._address} is not ready after {timeout_s:g} s"
@@ -90,4 +94,6 @@ class EmbeddingServiceClient:
             if exc.code() in _UNAVAILABLE:
                 raise EmbeddingServiceUnavailableError(message) from exc
             raise EmbeddingServiceRejectedError(message) from exc
+        except grpc.aio.UsageError as exc:  # not an RPC error: a request still running after the channel closed
+            raise EmbeddingServiceUnavailableError(f"embedding-service channel to {self._address} is closed") from exc
         return list(response.vector)

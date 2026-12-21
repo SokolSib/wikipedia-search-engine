@@ -8,9 +8,10 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query
 
 from wse_search_api.api.dependencies import HybridServiceDep
+from wse_search_api.api.query_params import only_query_params
 from wse_search_api.api.search.dto import Bm25Overrides
 from wse_search_api.api.semantic.dto import RankedResponse
 from wse_search_api.api.semantic.mapping import to_ranked_dto
@@ -18,12 +19,14 @@ from wse_search_api.api.semantic.router import DEBUG, ERRORS, KParam, NumCandida
 from wse_search_api.domain.query import MAX_BOOST
 
 router = APIRouter(tags=["hybrid"])
+_OWN_PARAMS = ("q", "k", "rank_constant", "window", "bm25_weight", "knn_weight", "num_candidates", "similarity")
 
 
 @router.get(
     "/hybrid",
     response_model=RankedResponse,
     responses=ERRORS,
+    dependencies=[Depends(only_query_params(_OWN_PARAMS, Bm25Overrides.model_fields))],
     summary="Hybrid search: BM25 and kNN in parallel, reciprocal rank fusion",
 )
 async def hybrid(

@@ -34,6 +34,7 @@ async def test_embed_returns_the_vector(client: GrpcEmbeddingClient) -> None:
     ("code", "error"),
     [
         (grpc.StatusCode.UNAVAILABLE, EmbeddingUnavailableError),
+        (grpc.StatusCode.RESOURCE_EXHAUSTED, EmbeddingUnavailableError),  # D43: was EmbeddingError before go 5
         (grpc.StatusCode.INVALID_ARGUMENT, EmbeddingError),
         (grpc.StatusCode.INTERNAL, EmbeddingError),
     ],

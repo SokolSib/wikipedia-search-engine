@@ -1,7 +1,7 @@
 # Golden set (rules: eval/README.md). Judged by Claude by the owner's decision (go 3, D-go3-9 C), 2026-12-21.
 # Pool: union of the top-20 of baseline, fuzziness=AUTO, operator=and, analyzer english, strict body cleaning.
 # Version 2 (go 5, D-go5-8 A): + top-20 of /semantic, /hybrid and /hybrid without minimum_should_match; only articles
-# none of the BM25 configurations had shown were judged anew (220, 8 graded 1); disputed q02, q06, q24 revised.
+# none of the BM25 configurations had shown were judged anew (220, 5 graded 1); disputed q02, q06, q24 revised.
 # Grades: 2 — about the subject of the query; 1 — substantially about it; absent — not relevant.
 # kind: nav (article name) | info (question) | multi (several terms) | typo | hw (example of the assignment)
 version: 2
@@ -45,7 +45,8 @@ queries:
     text: who wrote the first computer program
     kind: info
     # v2: the first programs of other machines are substantially about the question (disputed since the go 3 deep
-    # review: Plankalkül, Konrad Zuse, ENIAC; the ENIAC programmers came with the kNN pool).
+    # review: Plankalkül, Konrad Zuse, ENIAC; Jean Bartik was in the BM25 pool, Frances Spence and Kathleen
+    # Antonelli came with the kNN pool).
     judgments:
       Ada_Lovelace: 2
       Analytical_engine: 1
