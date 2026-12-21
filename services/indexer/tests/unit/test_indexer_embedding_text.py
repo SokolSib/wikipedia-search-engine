@@ -62,3 +62,20 @@ def test_text_is_cut_at_a_word_boundary() -> None:
     text = embedding_text("Title", "one two three four", "", EmbeddingTextRules(max_chars=16))
 
     assert text.text == "Title. one two"
+
+
+def test_inline_markup_keeps_words_whole_and_drops_maintenance_tags() -> None:
+    html = (
+        '<h1 id="firstHeading">T</h1><div id="mw-content-text"><div class="mw-parser-output"><section>'
+        '<p><b>Wiki</b>pedia is <a>open</a>-source, <a>Python</a>\'s friend.<sup class="reference">[1]</sup> '
+        'Line<br>two.<sup class="noprint Inline-Template">[<i>citation needed</i>]</sup>'
+        '<span id="coordinates">51°N 0°W</span></p></section></div></div>'
+    )
+
+    assert extract(html, ExtractionRules()).lead == "Wikipedia is open-source, Python's friend. Line two."
+
+
+def test_a_title_ending_with_a_period_is_not_doubled() -> None:
+    text = embedding_text("Washington, D.C.", "Washington is the capital.", "body", EmbeddingTextRules())
+
+    assert text.text == "Washington, D.C. Washington is the capital."

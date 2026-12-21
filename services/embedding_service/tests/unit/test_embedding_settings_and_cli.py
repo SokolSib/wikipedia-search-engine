@@ -53,3 +53,11 @@ def test_client_commands_do_not_import_the_model_stack() -> None:
     result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True, timeout=60)  # noqa: S603 - fixed code, our interpreter
 
     assert result.stdout.strip() == "[]"
+
+
+@pytest.mark.parametrize(
+    ("listen", "dial"),
+    [("0.0.0.0", "127.0.0.1"), ("::", "127.0.0.1"), ("10.1.2.3", "10.1.2.3"), ("::1", "[::1]"), ("host", "host")],  # noqa: S104
+)
+def test_client_commands_dial_the_listen_address(listen: str, dial: str) -> None:
+    assert cli._client_host(listen) == dial

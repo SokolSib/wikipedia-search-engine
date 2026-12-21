@@ -20,7 +20,8 @@ uv run python -m wse_settings show --service embedding-service
 В Docker модель скачивается при сборке образа, в рантайме сервис работает без сети (`HF_HUB_OFFLINE=1`);
 `docker compose up` запускает indexer только после того, как health-check сервиса — SERVING.
 
-Коды выхода: `0` — остановлен SIGTERM / Ctrl+C после штатного завершения; `1` — не стартовал (модели нет, её
+Коды выхода: `0` — остановлен SIGTERM / Ctrl+C после штатного завершения (SIGTERM во время загрузки модели не
+теряется: обработчик ставится до загрузки, после неё сервис выходит, не открывая порт); `1` — не стартовал (модели нет, её
 размерность ≠ `model.expected_dims`, порт занят) или сервер не ответил (`health`, `embed`), или не скачалась модель;
 `2` — ошибка конфигурации.
 
@@ -40,15 +41,19 @@ message EmbedResponse { repeated float vector = 1; }
 |---|---|
 | `OK`, 384 числа, длина вектора 1 | текст непустой и не длиннее `server.max_text_chars` |
 | `INVALID_ARGUMENT` | пустой (или из пробелов) текст; длиннее `server.max_text_chars` (20 000 символов) |
-| `RESOURCE_EXHAUSTED` | сообщение больше `server.grpc_max_message_mb` (4 МБ) |
+| `RESOURCE_EXHAUSTED` | сообщение больше `server.grpc_max_message_mb` (4 МБ); в сервере уже `server.max_concurrent_rpcs` вызовов (64) — отказ сразу, а не бесконечная очередь |
 | `INTERNAL` «inference failed» | сбой модели, вектор не той длины или с NaN (подробности — в логе) |
+| `INTERNAL` «internal error» | непредвиденная ошибка (исключение — только в логе) |
 
 Текст векторизуется как есть: что именно векторизовать, решает клиент (indexer — заголовок и вводная часть статьи,
 D35). Модель читает первые `model.max_seq_length` = 256 токенов, остальное отрезает сама. Векторы нормализуются до
-длины 1 (`model.normalize`, D37), в индексе `similarity: cosine` — как в ДЗ.
+длины 1 (`model.normalize`, D37), в индексе `similarity: cosine` — как в ДЗ. У all-MiniLM-L6-v2 нормализация встроена
+в саму модель (модуль `Normalize`), поэтому для неё `model.normalize: false` ничего не меняет.
 
 Health — стандартный `grpc.health.v1.Health` для `""` и `embedding.EmbeddingService`: SERVING после прогрева,
-NOT_SERVING с началом остановки. Сервер открывает порт только после загрузки модели и пробного inference, поэтому
+NOT_SERVING с началом остановки — его видят открытые потоки `Watch`; новый `Check` сразу после этого получает
+UNAVAILABLE (сервер уже не принимает вызовы). `health` и `embed` звонят на `127.0.0.1`, если сервис слушает все
+адреса (`0.0.0.0`, `::`), иначе — на `server.host`. Сервер открывает порт только после загрузки модели и пробного inference, поэтому
 первый запрос не «холодный».
 
 ## Слои
@@ -58,6 +63,9 @@ api/grpc (servicer, health) → business/embed (валидация, провер
 host: settings, container (загрузка, проверка размерности, прогрев), server (grpc.aio, остановка), cli
 ```
 
+Модель в Docker скачивается отдельным слоем сразу после сторонних зависимостей: правка кода не скачивает её заново,
+правка `config/embedding-service.yaml` — скачивает.
+
 Inference синхронный и нагружает CPU — он идёт в своём пуле потоков (`server.inference_workers`), event loop gRPC
 продолжает отвечать на health. torch сам распараллеливает один inference по ядрам (`model.torch_threads`, 0 — по
 умолчанию torch). torch — CPU-сборка (индекс `pytorch-cpu` в `pyproject.toml`): колёса с PyPI тянут CUDA.
@@ -66,7 +74,7 @@ Inference синхронный и нагружает CPU — он идёт в с
 
 `config/embedding-service.yaml`, реестр — [`docs/tuning.md`](../../docs/tuning.md#embedding-service-configembedding-serviceyaml--go-4).
 Env: `EMBEDDING_SERVICE__<SECTION>__<KEY>`, например `EMBEDDING_SERVICE__SERVER__PORT=50052`.
-Смена `model.*` (кроме `device`, `torch_threads`) меняет векторы — после неё нужна переиндексация.
+Смена `model.*` (кроме `expected_dims`, `device`, `torch_threads`) меняет векторы — после неё нужна переиндексация.
 
 ## Тесты
 

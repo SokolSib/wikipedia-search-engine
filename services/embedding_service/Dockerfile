@@ -21,20 +21,25 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
     uv sync --frozen --no-dev --no-install-workspace --package wse-embedding-service
 
-# 2) workspace packages, installed as regular (non-editable) wheels.
+# 2) the pinned model into /app/hf (~90 MB, only the files sentence-transformers loads), right after the third-party
+#    layer: it depends on uv.lock and config/embedding-service.yaml only, so code edits do not download it again.
+COPY config/embedding-service.yaml /tmp/model.yaml
+ENV HF_HOME=/app/hf \
+    HF_HUB_DISABLE_TELEMETRY=1
+RUN /app/.venv/bin/python -c "import yaml; from sentence_transformers import SentenceTransformer; \
+m = yaml.safe_load(open('/tmp/model.yaml'))['model']; SentenceTransformer(m['name'], revision=m['revision'], device='cpu')"
+
+# 3) workspace packages, installed as regular (non-editable) wheels.
 COPY uv.lock pyproject.toml ./
 COPY libs ./libs
 COPY services/embedding_service ./services/embedding_service
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev --no-editable --package wse-embedding-service
 
-# 3) the pinned model into /app/hf (~90 MB): only the files this service reads, so editing another service's
-#    config does not invalidate the layer and download the model again.
+# 4) offline check of the cached model with the service's own code: the same name, revision and dimension.
 COPY config/common.yaml config/embedding-service.yaml ./config/
-ENV HF_HOME=/app/hf \
-    WSE_CONFIG_DIR=/app/config \
-    HF_HUB_DISABLE_TELEMETRY=1
-RUN /app/.venv/bin/python -m wse_embedding_service download
+ENV WSE_CONFIG_DIR=/app/config
+RUN HF_HUB_OFFLINE=1 /app/.venv/bin/python -m wse_embedding_service download
 
 FROM python:3.14-slim
 RUN useradd --create-home --uid 10001 app

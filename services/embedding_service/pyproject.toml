@@ -9,7 +9,7 @@ dependencies = [
     "wse-settings",
     "wse-common",
     "wse-contracts",
-    "grpcio>=1.86,<2",
+    "grpcio>=1.86.1,<2",
     "grpcio-health-checking>=1.86,<2",
     "sentence-transformers>=6.3,<7",
     # Direct dependency only to pin it to the CPU-only PyTorch index (tool.uv.sources): wheels from PyPI pull CUDA.

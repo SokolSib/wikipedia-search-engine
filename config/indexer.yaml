@@ -36,7 +36,7 @@ body:
 
 embedding:                     # embedding-service over gRPC (HW Embedding Service); address: config/common.yaml
   text_source: lead            # owner decision go 4 (D-go4-1 B): title + lead paragraphs; body = title + start of the body
-  max_chars: 1500              # text sent per page (~256 tokens of the model, the rest would be cut by the model)
+  max_chars: 1500              # text sent per page; the model reads 256 tokens (~1000-1300 chars), the rest it cuts itself
   concurrency: 4               # Embed calls in flight
   timeout_s: 10                # deadline of one call; no retries between services
   ready_timeout_s: 120         # wait for embedding-service at start (it loads the model first)

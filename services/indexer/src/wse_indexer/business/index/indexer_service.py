@@ -174,6 +174,7 @@ class WikiIndexerService:
                 )
             return IndexDocument.of(draft, vector)
 
+        tasks: list[asyncio.Task[IndexDocument]] = []
         try:
             async with asyncio.TaskGroup() as group:
                 tasks = [group.create_task(one(draft)) for draft in drafts]
@@ -182,8 +183,9 @@ class WikiIndexerService:
             if known:
                 raise known[0] from None
             raise EmbeddingError(f"embedding failed: {failed.exceptions[0]!r}") from failed
-        report.embedded += len(tasks)
-        report.embedding_s += time.perf_counter() - started
+        finally:  # the report of a failed run shows the vectors received and the time spent too
+            report.embedded += sum(1 for task in tasks if task.done() and not task.cancelled() and not task.exception())
+            report.embedding_s += time.perf_counter() - started
         return [task.result() for task in tasks]
 
     def _check_failures(self, report: IndexReport) -> None:

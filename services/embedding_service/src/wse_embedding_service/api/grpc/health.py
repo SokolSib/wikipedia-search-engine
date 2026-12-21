@@ -2,8 +2,8 @@
 
 Statuses are kept for the whole server (``""``) and for ``embedding.EmbeddingService``. The library servicer starts
 with ``""`` = SERVING; the server sets both explicitly once the model is loaded and warmed up, and
-``enter_graceful_shutdown`` turns them NOT_SERVING before the server stops (clients and the compose healthcheck see the
-shutdown before the port closes).
+``enter_graceful_shutdown`` turns them NOT_SERVING before the server stops. ``server.stop`` follows at once and
+rejects new calls (health ``Check`` too), so only open ``Watch`` streams see NOT_SERVING; a ``Check`` gets UNAVAILABLE.
 """
 
 from __future__ import annotations

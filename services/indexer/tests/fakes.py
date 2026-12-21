@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field, replace
@@ -121,9 +122,10 @@ class FakeIndex:
 
 
 def fake_vector(text: str, dims: int = EMBEDDING_DIMS) -> tuple[float, ...]:
-    """Deterministic vector of a text: the same text gives the same vector (idempotent reindex)."""
-    seed = sum(text.encode()) % 97 + 1
-    return tuple(((seed * (i + 1)) % 11 - 5) / 10 for i in range(dims))
+    """Deterministic vector of a text: the same text gives the same vector (idempotent reindex), another text (even a
+    permutation of the same bytes) another vector. Values k/128 are exact in float32, so they survive ES unchanged."""
+    digest = hashlib.sha256(text.encode()).digest()
+    return tuple((digest[i % len(digest)] ^ (i & 0xFF)) / 128 - 1 for i in range(dims))
 
 
 @dataclass

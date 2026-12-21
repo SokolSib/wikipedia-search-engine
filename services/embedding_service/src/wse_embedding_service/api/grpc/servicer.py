@@ -5,7 +5,7 @@ subclassing the generated ``EmbeddingServiceServicer``: the generated ``*_pb2_gr
 API layer checked by mypy. The wire contract is the same (service ``embedding.EmbeddingService``, method ``Embed``).
 
 Status codes: ``INVALID_ARGUMENT`` — empty or too long text; ``INTERNAL`` — the model failed (details in the log, the
-client gets a short message); anything unexpected — ``UNKNOWN`` from grpc with a log line.
+client gets a short message); anything unexpected — ``INTERNAL`` "internal error" (the exception only in the log).
 """
 
 from __future__ import annotations
@@ -35,6 +35,9 @@ class EmbeddingServicer:
         except InferenceError:
             _log.exception("inference failed", extra={"chars": len(request.text)})
             await context.abort(grpc.StatusCode.INTERNAL, "inference failed")
+        except Exception:  # noqa: BLE001 - a bug must not reach the client as "Unexpected <type>: <message>"
+            _log.exception("embed failed", extra={"chars": len(request.text)})
+            await context.abort(grpc.StatusCode.INTERNAL, "internal error")
         return EmbedResponse(vector=embedding.vector)
 
 

@@ -28,7 +28,7 @@ from wse_settings import ConfigError, load_settings, log_snapshot
 
 from wse_embedding_service.api.grpc.health import check
 from wse_embedding_service.domain.errors import EmbeddingServiceError
-from wse_embedding_service.host.server import StartError, serve
+from wse_embedding_service.host.server import StartError, serve, terminate_event
 from wse_embedding_service.host.settings import SERVICE_NAME, EmbeddingServiceSettings
 
 _log = logging.getLogger("wse_embedding_service")
@@ -53,7 +53,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     settings = loaded.settings
-    target = f"127.0.0.1:{settings.server.port}"
+    target = f"{_client_host(settings.server.host)}:{settings.server.port}"
     if args.command == "health":
         return run(_health(target))
     if args.command == "embed":
@@ -80,8 +80,16 @@ def _run_server(settings: EmbeddingServiceSettings) -> int:
 async def _serve(settings: EmbeddingServiceSettings) -> None:
     from wse_embedding_service.host.container import build_embedding_service  # noqa: PLC0415 - heavy, see above
 
+    stop = terminate_event()  # before the model load: SIGTERM during the load is not lost
     async with build_embedding_service(settings) as service:
-        await serve(service, settings.server)
+        await serve(service, settings.server, stop)
+
+
+def _client_host(listen_host: str) -> str:
+    """Where ``health`` and ``embed`` dial: loopback for a wildcard listen address, else that address."""
+    if listen_host in {"0.0.0.0", "::", "[::]"}:  # noqa: S104 - compared, not bound
+        return "127.0.0.1"
+    return f"[{listen_host}]" if ":" in listen_host and not listen_host.startswith("[") else listen_host
 
 
 def _download(settings: EmbeddingServiceSettings) -> int:

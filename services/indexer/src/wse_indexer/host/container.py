@@ -117,7 +117,14 @@ async def _embedding_client(settings: IndexerSettings, stack: AsyncExitStack) ->
     limit = embedding.max_message_mb * _MB
     channel = grpc.aio.insecure_channel(
         embedding.address,
-        options=[("grpc.max_receive_message_length", limit), ("grpc.max_send_message_length", limit)],
+        options=[
+            ("grpc.max_receive_message_length", limit),
+            ("grpc.max_send_message_length", limit),
+            # While the service loads its model, reconnects back off (default 1 s x1.6 up to 120 s) and wait_ready
+            # could miss a service that is already up: retry at least every 5 s.
+            ("grpc.initial_reconnect_backoff_ms", 1000),
+            ("grpc.max_reconnect_backoff_ms", 5000),
+        ],
     )
     stack.push_async_callback(channel.close)
     client = GrpcEmbeddingClient(channel, address=embedding.address, timeout_s=embedding.timeout_s)

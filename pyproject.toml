@@ -28,7 +28,7 @@ dev = [
     "poethepoet>=0.40",
     "types-pyyaml>=6.0",
     "httpx2>=2.18.1",
-    "grpcio-tools>=1.86,<2",
+    "grpcio-tools>=1.86.1,<2",
     "types-grpcio>=1.0",
     "types-protobuf>=6.0",
 ]
@@ -332,7 +332,9 @@ forbidden_modules = ["wse_pages_migrations", "wse_crawler", "wse_indexer", "wse_
 name = "Other applications do not use embedding-service or the model (course constraint 4)"
 type = "forbidden"
 source_modules = ["wse_pages_migrations", "wse_crawler", "wse_indexer", "wse_search_api", "wse_eval"]
-forbidden_modules = ["wse_embedding_service", "sentence_transformers", "torch", "transformers"]
+forbidden_modules = [
+    "wse_embedding_service", "sentence_transformers", "torch", "transformers", "tokenizers", "huggingface_hub",
+]
 
 # Template for every service (added in its stage, see AGENTS.md):
 #

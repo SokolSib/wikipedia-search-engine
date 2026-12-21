@@ -66,8 +66,8 @@ cp .env.example .env      # задать PG_PASSWORD
 docker compose up -d      # postgres, elasticsearch, embedding-service (:50051), затем one-shot migrations, crawler и indexer; search-api на :8000
 ```
 
-Compose публикует порты 5432 и 9200 — те же, что у локального портативного стека: перед `docker compose up`
-остановите его (или поменяйте порты в `docker-compose.yml`).
+Compose публикует порты 5432, 9200, 50051 и 8000 — те же, что у локального стека и сервисов, запущенных через
+`uv run`: перед `docker compose up` остановите их (или поменяйте порты в `docker-compose.yml`).
 
 ## API
 

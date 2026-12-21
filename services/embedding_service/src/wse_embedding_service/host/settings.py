@@ -34,6 +34,7 @@ class ServerSection(SettingsModel):
     host: str = Field(min_length=1)
     port: int = Field(ge=1, le=65535)
     inference_workers: int = Field(ge=1, le=8)
+    max_concurrent_rpcs: int = Field(ge=1, le=10_000)  # more -> RESOURCE_EXHAUSTED at once instead of a growing queue
     max_text_chars: int = Field(ge=1, le=1_000_000)
     grpc_max_message_mb: int = Field(ge=1, le=64)
     warmup_on_start: bool

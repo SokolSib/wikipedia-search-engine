@@ -25,7 +25,11 @@ _SPACES = re.compile(r"\s+")
 _SPACE_BEFORE = re.compile(r" ([.,;:!?)\]}])(?=\s|$)")
 _SPACE_AFTER = re.compile(r"([(\[{]) ")
 _PARSER_OUTPUT = ".mw-parser-output"
-_LEAD_NOISE = "sup.reference, sup.mw-ref, .mw-ref, style, script, .mw-empty-elt"
+# Footnotes [1], inline maintenance tags [citation needed], coordinates: not article text.
+_LEAD_NOISE = (
+    "sup.reference, sup.mw-ref, .mw-ref, sup.noprint, .Inline-Template, #coordinates, .geo-inline-hidden, "
+    "style, script, .mw-empty-elt"
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -94,8 +98,12 @@ def _lead_paragraphs(root: LexborNode) -> list[LexborNode]:
 def _paragraph_text(node: LexborNode) -> str:
     copy = LexborHTMLParser(node.html or "")  # a separate tree: the body keeps the nodes dropped here
     _remove(list(copy.css(_LEAD_NOISE)))
+    for line_break in copy.css("br"):
+        line_break.replace_with(" ")
     root = copy.body
-    return normalize_text(root.text(separator=" ")) if root is not None else ""
+    # Inside one paragraph text nodes are glued as they are: "<b>Wiki</b>pedia", "<a>open</a>-source", "<a>X</a>'s"
+    # must stay words (the body joins nodes with a space for table cells and list items; a paragraph has neither).
+    return normalize_text(root.text(separator="")) if root is not None else ""
 
 
 def normalize_text(text: str) -> str:

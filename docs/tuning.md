@@ -94,7 +94,7 @@ Env: `INDEXER__<SECTION>__<KEY>`. Значения go 2 утверждены в�
 |---|---|---|---|---|---|
 | `embedding.address` | `localhost:50051` (common) | `host:port` | run | где embedding-service; в compose — `embedding-service:50051` | ✅ |
 | `embedding.text_source` | `lead` | `lead` / `body` | reindex | что векторизуем: `title + ". " + ` вводная часть (D35) или начало body | ✅ |
-| `embedding.max_chars` | 1500 | 100–20 000 | reindex | обрезка текста по слову; модель всё равно читает 256 токенов (≈ 1000–1200 символов) | ✅ |
+| `embedding.max_chars` | 1500 | 100–20 000 | reindex | обрезка текста по слову; модель читает 256 токенов (≈ 1000–1300 символов английского) и остальное отрезает сама | ✅ |
 | `embedding.concurrency` | 4 | 1–32 | run | параллельных `Embed` на порцию; сервис по умолчанию считает в 1 поток | ✅ |
 | `embedding.timeout_s` | 10 | (0; 120] | run | дедлайн одного `Embed` → код 1 | ✅ |
 | `embedding.ready_timeout_s` | 120 | (0; 600] | run | сколько ждать готовности сервиса на старте (загрузка модели) | ✅ |
@@ -144,7 +144,7 @@ D-go3-7 A); для подбора без перезапуска — debug-пер
 Убраны из каталога prep: `cache.ttl_s` (кеша нет — D-go3-7 A), `highlight.*` (сниппеты — go 6, расширение контракта там).
 ## Embedding Service (`config/embedding-service.yaml`) — go 4
 
-Env: `EMBEDDING_SERVICE__<SECTION>__<KEY>`. Смена `model.*` (кроме `device`, `torch_threads`) меняет векторы —
+Env: `EMBEDDING_SERVICE__<SECTION>__<KEY>`. Смена `model.*` (кроме `expected_dims`, `device`, `torch_threads`) меняет векторы —
 нужна переиндексация. Убраны из каталога prep: `server.max_batch` (метода-батча нет, D36), `grpc_max_workers`
 (`grpc.aio` без пула потоков; inference — `inference_workers`).
 
@@ -153,12 +153,13 @@ Env: `EMBEDDING_SERVICE__<SECTION>__<KEY>`. Смена `model.*` (кроме `de
 | `model.name` | `sentence-transformers/all-MiniLM-L6-v2` | непустой | reindex | смена модели = новая размерность и переиндексация | ✅ |
 | `model.revision` | `1110a243…` (40 hex) | коммит HF | reindex | закреплённая версия весов (воспроизводимость) | ✅ |
 | `model.expected_dims` | 384 | 1–4096 | restart | проверка при старте: модель ↔ mapping | ✅ |
-| `model.normalize` | true | bool | reindex | длина вектора 1 (cosine = dot, D37) | ✅ |
+| `model.normalize` | true | bool | reindex | длина вектора 1 (cosine = dot, D37); у all-MiniLM-L6-v2 нормализация встроена — `false` ничего не меняет | ✅ |
 | `model.max_seq_length` | 256 | 16–512 | reindex | сколько токенов читает модель, остальное отрезается | ✅ |
 | `model.device` | `cpu` | `cpu` | restart | образ и lock — CPU-сборка torch | ✅ |
 | `model.torch_threads` | 0 (как решит torch) | 0–64 | restart | потоков на один inference | ✅ |
 | `server.host` / `port` | `0.0.0.0` / 50051 | порт 1–65535 | restart | адрес gRPC | ✅ |
 | `server.inference_workers` | 1 | 1–8 | restart | параллельных inference (каждый ещё и многопоточен) | ✅ |
+| `server.max_concurrent_rpcs` | 64 | 1–10 000 | restart | вызовов в сервере одновременно (health тоже); сверх — `RESOURCE_EXHAUSTED` сразу | ✅ |
 | `server.max_text_chars` | 20 000 | 1–1 000 000 | restart | длиннее — `INVALID_ARGUMENT` | ✅ |
 | `server.grpc_max_message_mb` | 4 | 1–64 | restart | больше — `RESOURCE_EXHAUSTED` | ✅ |
 | `server.warmup_on_start` | true | bool | restart | пробный inference до открытия порта | ✅ |

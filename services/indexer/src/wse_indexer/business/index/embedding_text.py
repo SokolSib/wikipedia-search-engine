@@ -23,7 +23,7 @@ class TextSource(StrEnum):
 @dataclass(frozen=True, slots=True)
 class EmbeddingTextRules:
     source: TextSource = TextSource.LEAD
-    max_chars: int = 1500  # ~256 tokens with a margin; more is cut by the model anyway
+    max_chars: int = 1500  # the model reads 256 tokens (~1000-1300 chars of English); the rest it cuts itself
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,7 +35,8 @@ class EmbeddingText:
 def embedding_text(title: str, lead: str | None, body: str, rules: EmbeddingTextRules) -> EmbeddingText:
     use_lead = rules.source is TextSource.LEAD and bool(lead)
     content = lead if use_lead and lead else body
-    text = f"{title}. {content}" if content else title
+    head = title.rstrip(".")  # "Washington, D.C." -> "Washington, D.C. Washington is ...", not "D.C.."
+    text = f"{head}. {content}" if content else title
     return EmbeddingText(
         text=truncate(text, rules.max_chars), from_body=rules.source is TextSource.LEAD and not use_lead
     )
