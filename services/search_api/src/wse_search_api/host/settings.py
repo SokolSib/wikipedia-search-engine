@@ -21,6 +21,7 @@ from wse_search_api.domain.query import (
     MultiMatchType,
     Operator,
 )
+from wse_search_api.domain.suggestion import CorrectionField
 
 SERVICE_NAME = "search-api"
 
@@ -117,6 +118,20 @@ class HybridSection(SettingsModel):
         return self
 
 
+class SuggestSection(SettingsModel):
+    default_size: int = Field(ge=1, le=50)
+    max_size: int = Field(ge=1, le=50)
+    min_chars: int = Field(ge=1, le=64)  # shorter q -> empty answer without Elasticsearch
+    correction_field: CorrectionField  # where "did you mean" takes its words from
+    max_edits: int = Field(ge=1, le=2)  # Elasticsearch term suggester allows 1 or 2
+
+    @model_validator(mode="after")
+    def _bounds(self) -> Self:
+        if self.default_size > self.max_size:
+            raise ValueError(f"default_size ({self.default_size}) must not exceed max_size ({self.max_size})")
+        return self
+
+
 class DebugSection(SettingsModel):
     allow_param_overrides: bool
 
@@ -133,6 +148,7 @@ class SearchApiSettings(SettingsModel):
     embedding: EmbeddingSection
     knn: KnnSection
     hybrid: HybridSection
+    suggest: SuggestSection
     debug: DebugSection
 
     @model_validator(mode="after")

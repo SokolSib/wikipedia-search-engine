@@ -10,7 +10,8 @@ from wse_settings import SettingsModel, load_settings, merge_files, missing_keys
 from wse_settings.loader import COMMON_FILE, read_yaml
 from wse_settings.registry import discover_schemas
 
-CONFIG_DIR = Path(__file__).parents[1] / "config"
+ROOT = Path(__file__).parents[1]
+CONFIG_DIR = ROOT / "config"
 PLACEHOLDER = re.compile(r"\$\{([A-Z_][A-Z0-9_]*)\}")
 
 
@@ -43,11 +44,35 @@ def test_every_service_configuration_passes_its_schema(schemas: dict[str, type[S
         load_settings(service, schema, config_dir=CONFIG_DIR, environ=placeholder_env())
 
 
+# Read by tools that are not Python: their own schema checks them (web: web/config.schema.json, Vitest and the build).
+NON_PYTHON = {"web": ROOT / "web" / "config.schema.json"}
+
+
 def test_every_yaml_file_belongs_to_a_registered_service(schemas: dict[str, type[SettingsModel]]) -> None:
     files = {path.stem for path in CONFIG_DIR.glob("*.yaml")} - {Path(COMMON_FILE).stem}
-    assert files - schemas.keys() == set()
+    assert files - schemas.keys() - NON_PYTHON.keys() == set()
+
+
+def test_non_python_configs_have_their_schema() -> None:
+    for name, schema in NON_PYTHON.items():
+        assert (CONFIG_DIR / f"{name}.yaml").is_file(), name
+        assert schema.is_file(), schema
 
 
 def test_every_common_section_is_used_by_some_service(schemas: dict[str, type[SettingsModel]]) -> None:
     declared = {section for schema in schemas.values() for section in schema.model_fields}
     assert set(read_yaml(CONFIG_DIR / COMMON_FILE)) - declared == set()
+
+
+def test_web_stays_within_the_limits_of_search_api() -> None:
+    """The UI asks what search-api allows: past these limits every semantic search or suggestion would be a 422."""
+    web = read_yaml(CONFIG_DIR / "web.yaml")
+    api = read_yaml(CONFIG_DIR / "search-api.yaml")
+
+    assert web["search"]["page_size"] <= api["paging"]["max_size"]
+    assert web["search"]["vector_top_k"] <= api["knn"]["max_k"]
+    assert web["search"]["vector_top_k"] <= api["hybrid"]["window"]
+    assert web["search"]["max_query_len"] == api["query"]["max_len"]
+    assert web["search"]["max_window"] == api["paging"]["max_window"]
+    assert web["suggest"]["size"] <= api["suggest"]["max_size"]
+    assert web["suggest"]["min_chars"] >= api["suggest"]["min_chars"]

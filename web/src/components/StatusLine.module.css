@@ -1,0 +1,27 @@
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--faint);
+}
+
+.status[data-state='ready'] .dot {
+  background: var(--ok);
+}
+
+.status[data-state='bm25-only'] .dot {
+  background: var(--warn);
+}
+
+.status[data-state='down'] .dot {
+  background: var(--bad);
+}

@@ -1,0 +1,82 @@
+/* One frame drawn by the input itself (no frame around a frame): the lens sits over the input, the button is flush. */
+.form {
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+}
+
+.field {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.lens {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--faint);
+  pointer-events: none;
+}
+
+.input {
+  display: block;
+  width: 100%;
+  height: 42px;
+  margin: 0;
+  padding: 0 36px 0 40px;
+  border: 1px solid var(--line);
+  border-right: 0;
+  border-radius: 2px 0 0 2px;
+  background: var(--surface);
+  font-size: 1rem;
+  outline: none;
+  appearance: none;
+}
+
+.input::-webkit-search-cancel-button {
+  appearance: none;
+}
+
+.input:focus {
+  border-color: var(--link);
+  box-shadow: inset 0 0 0 1px var(--link);
+}
+
+.clear {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--faint);
+  cursor: pointer;
+}
+
+.clear:hover {
+  background: var(--line-soft);
+  color: var(--ink);
+}
+
+.submit {
+  flex: none;
+  height: 42px;
+  padding: 0 22px;
+  border: 1px solid var(--link);
+  border-radius: 0 2px 2px 0;
+  background: var(--link);
+  color: var(--on-link);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.submit:hover {
+  filter: brightness(1.08);
+}

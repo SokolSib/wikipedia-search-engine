@@ -1,0 +1,44 @@
+.notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 16px 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--link);
+  background: var(--surface);
+}
+
+.notice[data-tone='error'] {
+  border-left-color: var(--bad);
+}
+
+.icon {
+  flex: none;
+  margin-top: 2px;
+  color: var(--link);
+}
+
+.notice[data-tone='error'] .icon {
+  color: var(--bad);
+}
+
+.text {
+  flex: 1;
+}
+
+.text p {
+  margin: 0 0 4px;
+}
+
+.retry {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  background: var(--surface);
+  color: var(--link);
+  cursor: pointer;
+}

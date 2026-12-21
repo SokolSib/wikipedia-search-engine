@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Mapping
-from typing import Any
+from typing import Any, cast
 
 from elasticsearch import ApiError, AsyncElasticsearch, ConnectionTimeout, NotFoundError, TransportError
 from wse_contracts.index_schema import SCHEMA_VERSION
@@ -25,6 +25,7 @@ from wse_search_api.domain.errors import (
     SearchUnavailableError,
 )
 from wse_search_api.domain.result import Readiness, SearchHit, SearchPage
+from wse_search_api.domain.suggestion import SuggestedArticle, SuggestPage, TermCorrection
 
 # JSON keys of the _search body that are Python keywords or reserved in the client signature.
 _CLIENT_ARGUMENTS = {"from": "from_", "_source": "source"}
@@ -52,6 +53,32 @@ class EsSearchIndex:
         return str(info["version"]["number"])
 
     async def search(self, body: Mapping[str, Any]) -> SearchPage:
+        response = await self._run(body)
+        hits = response["hits"]
+        return SearchPage(
+            hits=tuple(_hit(hit) for hit in hits["hits"]),
+            total=int(hits["total"]["value"]),
+            took_ms=int(response["took"]),
+        )
+
+    async def suggest(self, body: Mapping[str, Any]) -> SuggestPage:
+        response = await self._run(body)
+        articles = tuple(
+            SuggestedArticle(title=str(source.get("title", "")), url=str(source.get("url", "")))
+            for source in (hit.get("_source", {}) for hit in response["hits"]["hits"])
+        )
+        corrections = tuple(
+            TermCorrection(
+                offset=int(entry["offset"]), length=int(entry["length"]), text=str(entry["options"][0]["text"])
+            )
+            for suggestion in response.get("suggest", {}).values()
+            for entry in suggestion
+            if entry.get("options")
+        )
+        return SuggestPage(articles=articles, corrections=corrections, took_ms=int(response["took"]))
+
+    async def _run(self, body: Mapping[str, Any]) -> Mapping[str, Any]:
+        """One ``_search`` against the alias; client and partial-result failures become ``SearchError`` subclasses."""
         arguments = {_CLIENT_ARGUMENTS.get(key, key): value for key, value in body.items()}
         try:
             response = await self._es.options(request_timeout=self._request_timeout_s).search(
@@ -75,12 +102,7 @@ class EsSearchIndex:
             raise SearchTimeoutError(f"the search exceeded {body.get('timeout')} on the shards")
         if failed := int(response.get("_shards", {}).get("failed", 0)):
             raise SearchBackendError(f"the search failed on {failed} shard(s): partial results are not served")
-        hits = response["hits"]
-        return SearchPage(
-            hits=tuple(_hit(hit) for hit in hits["hits"]),
-            total=int(hits["total"]["value"]),
-            took_ms=int(response["took"]),
-        )
+        return cast("Mapping[str, Any]", response)  # ObjectApiResponse reads like the JSON body
 
     async def readiness(self) -> Readiness:
         checks = {"elasticsearch": "ok", "index": "ok"}

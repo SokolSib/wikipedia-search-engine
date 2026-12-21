@@ -13,8 +13,10 @@ from wse_search_api.business.health.readiness_service import WikiReadinessServic
 from wse_search_api.business.hybrid.hybrid_service import HybridDefaults, WikiHybridService
 from wse_search_api.business.search.search_service import SearchLimits, WikiSearchService
 from wse_search_api.business.semantic.semantic_service import RankedLimits, WikiSemanticService
+from wse_search_api.business.suggest.suggest_service import SuggestLimits, WikiSuggestService
 from wse_search_api.domain.query import Bm25Params, HybridParams, KnnParams
 from wse_search_api.domain.result import Readiness, SearchHit, SearchPage
+from wse_search_api.domain.suggestion import SuggestedArticle, SuggestPage, SuggestParams, TermCorrection
 
 
 def hit(title: str, score: float) -> SearchHit:
@@ -27,6 +29,7 @@ class FakeSearchIndex:
 
     page: SearchPage = field(default_factory=lambda: SearchPage(hits=(), total=0, took_ms=1))
     knn_page: SearchPage | None = None
+    suggest_page: SuggestPage = field(default_factory=lambda: SuggestPage(articles=(), corrections=(), took_ms=1))
     error: Exception | None = None
     knn_error: Exception | None = None
     checks: dict[str, str] = field(default_factory=lambda: {"elasticsearch": "ok", "index": "ok"})
@@ -43,8 +46,30 @@ class FakeSearchIndex:
             return self.knn_page
         return self.page
 
+    async def suggest(self, body: Mapping[str, Any]) -> SuggestPage:
+        self.bodies.append(body)
+        if self.error is not None:
+            raise self.error
+        return self.suggest_page
+
     async def readiness(self) -> Readiness:
         return Readiness(checks=dict(self.checks))
+
+
+def article(title: str) -> SuggestedArticle:
+    return SuggestedArticle(title=title, url=f"https://en.wikipedia.org/wiki/{title.replace(' ', '_')}")
+
+
+def correction(offset: int, length: int, text: str) -> TermCorrection:
+    return TermCorrection(offset=offset, length=length, text=text)
+
+
+def suggest_service(
+    index: FakeSearchIndex | None = None, *, limits: SuggestLimits | None = None, params: SuggestParams | None = None
+) -> WikiSuggestService:
+    return WikiSuggestService(
+        index or FakeSearchIndex(), limits=limits or SuggestLimits(), params=params or SuggestParams()
+    )
 
 
 def service(
@@ -123,6 +148,7 @@ def services(
         search=service(index, debug=debug),
         semantic=semantic_service(index, embedder, debug=debug),
         hybrid=hybrid_service(index, embedder, debug=debug),
+        suggest=suggest_service(index),
         readiness=WikiReadinessService(index, embedder),
     )
 

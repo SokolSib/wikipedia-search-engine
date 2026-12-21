@@ -275,6 +275,7 @@ source_modules = ["wse_search_api.api"]
 forbidden_modules = [
     "wse_search_api.integration.elasticsearch", "wse_search_api.integration.embedding", "wse_search_api.business.search",
     "wse_search_api.business.semantic", "wse_search_api.business.hybrid", "wse_search_api.business.health",
+    "wse_search_api.business.suggest",
     "elasticsearch", "elastic_transport", "grpc",
 ]
 

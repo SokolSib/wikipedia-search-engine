@@ -107,6 +107,17 @@ services:
     restart: unless-stopped          # long-lived; healthcheck GET /health from the Dockerfile
     stop_grace_period: 15s           # > server.graceful_shutdown_s (10) + closing the ES client, before SIGKILL
 
+  web:                               # go 6: React UI; open http://localhost:8080
+    build:
+      context: .
+      dockerfile: web/Dockerfile     # context limited by web/Dockerfile.dockerignore
+    image: wse/web:local
+    ports: ["8080:8080"]
+    depends_on:
+      search-api:
+        condition: service_started   # start order only: nginx resolves search-api per request; the UI shows when the API is down
+    restart: unless-stopped          # healthcheck GET /healthz from the Dockerfile
+
 volumes:
   pgdata:
   esdata:

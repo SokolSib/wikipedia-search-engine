@@ -1,0 +1,21 @@
+.main {
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 20px 20px 40px;
+}
+
+.searchRow {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 720px;
+  margin-bottom: 16px;
+}
+
+.footer {
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 16px 20px 28px;
+  font-size: 0.78rem;
+  color: var(--faint);
+}

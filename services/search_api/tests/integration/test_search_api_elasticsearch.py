@@ -238,3 +238,19 @@ def test_without_embedding_service_bm25_still_works(harness_settings: SettingsMo
     assert semantic.status_code in {503, 504}
     assert semantic.json()["error"]["code"] in {"embedding_unavailable", "embedding_timeout"}
     assert hybrid.status_code in {503, 504}
+
+
+def test_suggest_finds_titles_by_prefix_and_fixes_a_misspelling(harness_settings: SettingsModel, indexed: str) -> None:
+    """go 6 (D-go6-15 A): title prefix while typing; "did you mean" only when no title matches."""
+    with client_for(settings_for(harness_settings, indexed)) as client:
+        typing = client.get("/suggest", params={"q": "distributed sys"}).json()
+        word = client.get("/suggest", params={"q": "fill", "size": 3}).json()
+        misspelled = client.get("/suggest", params={"q": "distribted"}).json()
+        correct = client.get("/suggest", params={"q": "zzzz"}).json()
+    assert [a["title"] for a in typing["articles"]] == ["Distributed Systems"]
+    assert typing["did_you_mean"] is None
+    assert len(word["articles"]) == 3
+    assert all(a["title"].startswith("Filler") for a in word["articles"])
+    assert misspelled["articles"] == []
+    assert misspelled["did_you_mean"] == "distributed"
+    assert correct == {"articles": [], "did_you_mean": None}  # nothing close enough in the index

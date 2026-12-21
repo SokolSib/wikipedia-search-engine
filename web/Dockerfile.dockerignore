@@ -1,0 +1,8 @@
+# Context of web/Dockerfile (BuildKit reads <Dockerfile>.dockerignore instead of the root .dockerignore).
+*
+!config/web.yaml
+!web
+web/node_modules
+web/dist
+web/test-results
+web/playwright-report

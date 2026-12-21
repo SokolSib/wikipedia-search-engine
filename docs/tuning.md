@@ -142,11 +142,15 @@ D-go3-7 A); для подбора без перезапуска — debug-пер
 | `hybrid.window` | 50 | 1–200, ≥ `knn.max_k` | restart | сколько кандидатов берёт каждая ветка | ✅ |
 | `hybrid.bm25_weight` / `knn_weight` | 1.0 / 1.0 | 0–20, не оба 0 | restart | взвешенный RRF; 0 — ветка выключена 🔬 | ✅ |
 | `hybrid.alpha*` (динамическая альфа, вводный урок) | — | | | не делали: выбран RRF (D45) | ❌ |
+| `suggest.default_size` / `max_size` | 5 / 10 | 1–50, default ≤ max | restart | статей в подсказках `/suggest` (go 6, D48) | ✅ |
+| `suggest.min_chars` | 2 | 1–64 | restart | `q` короче — пустой ответ без ES (поле спрашивает на каждый символ). Таймаут запроса — общий `search.timeout_ms` | ✅ |
+| `suggest.correction_field` | `body` | `title` \| `body` | restart | откуда «возможно, вы имели в виду» берёт слова; в `body` словарь богаче. Берутся термы индекса: при `indexer.analyzer: english` это были бы основы слов («distribut»), сейчас `standard` | ✅ |
+| `suggest.max_edits` | 2 | 1–2 | restart | сколько букв может поменять исправление (term suggester ES) | ✅ |
 
 Производительность на большом корпусе (в go 5 не проверяли — D46): сортировка `[_score, id]` (стабильные страницы) отключает в ES
 отсечение top-k (block-max WAND) — скорится каждое совпадение; на 100 документах незаметно, проверить нагрузкой.
 
-Убраны из каталога prep: `cache.ttl_s` (кеша нет — D-go3-7 A), `highlight.*` (сниппеты — go 6, расширение контракта там).
+Убраны из каталога prep: `cache.ttl_s` (кеша нет — D-go3-7 A), `highlight.*` (сниппеты в UI решили не показывать — D49).
 ## Embedding Service (`config/embedding-service.yaml`) — go 4
 
 Env: `EMBEDDING_SERVICE__<SECTION>__<KEY>`. Смена `model.*` (кроме `expected_dims`, `device`, `torch_threads`) меняет векторы —
@@ -170,9 +174,29 @@ Env: `EMBEDDING_SERVICE__<SECTION>__<KEY>`. Смена `model.*` (кроме `ex
 | `server.warmup_on_start` | true | bool | restart | пробный inference до открытия порта | ✅ |
 | `server.graceful_shutdown_s` | 10 | 0–60 | restart | сколько ждать запросы в работе после SIGTERM | ✅ |
 
-## Web (`VITE_*`) — go 6
+## Web (`config/web.yaml`) — go 6
 
-`API_BASE_URL`, `DEFAULT_PAGE_SIZE`, `SEARCH_DEBOUNCE_MS` (300), режим по умолчанию (`bm25` / `semantic` / `hybrid`). 📋
+Читается при сборке (`web/vite.config.ts`), проверяется схемой `web/config.schema.json`; env — `WEB__<SECTION>__<KEY>`
+при `npm run build`. «Когда» у всех — rebuild (значения вшиваются в бандл). Адреса API нет: UI ходит в `/api`
+(nginx в compose, прокси Vite в dev — D49).
+
+| Параметр | По умолчанию | Диапазон | Когда | Что даёт | Статус |
+|---|---|---|---|---|---|
+| `search.default_mode` | `hybrid` | `bm25` \| `semantic` \| `hybrid` | rebuild | режим нового поиска; гибрид — лучший nDCG@10 в go 5 | ✅ |
+| `search.page_size` | 10 | 1–50, ≤ `paging.max_size` | rebuild | результатов на странице во всех режимах | ✅ |
+| `search.vector_top_k` | 50 | 1–50, ≤ `knn.max_k` | rebuild | `k` у `/semantic` и `/hybrid`; страницы режет браузер (D49) | ✅ |
+| `search.max_query_len` | 256 | 1–1024 | rebuild | длина поля ввода (= `query.max_len` search-api) | ✅ |
+| `search.max_window` | 10 000 | 50–100 000 | rebuild | последняя страница BM25: `from + size` ≤ этого (= `paging.max_window` search-api, дальше 400) | ✅ |
+| `suggest.enabled` | true | bool | rebuild | подсказки под полем поиска | ✅ |
+| `suggest.min_chars` | 2 | 1–64 | rebuild | с какой длины спрашивать `/suggest` | ✅ |
+| `suggest.debounce_ms` | 150 | 0–2000 | rebuild | пауза после последнего символа | ✅ |
+| `suggest.size` | 5 | 1–10, ≤ `suggest.max_size` | rebuild | статей в подсказках | ✅ |
+| `thumbnails.enabled` / `size_px` | true / 96 | bool / 32–400 | rebuild | миниатюры статей из Википедии (показ 48 px) | ✅ |
+| `thumbnails.api_url` | `https://en.wikipedia.org/w/api.php` | `https://<lang>.wikipedia.org/w/api.php` | rebuild | MediaWiki action API, один запрос на страницу выдачи; другой хост не пустит CSP nginx | ✅ |
+| `http.timeout_ms` | 5000 | 500–9000 | rebuild | лимит одного запроса к API; nginx режет запрос на 10 с (`proxy_read_timeout`) | ✅ |
+| `http.retry` | 1 | 0–3 | rebuild | повторы GET при сетевой ошибке и 503 | ✅ |
+| `dev.api_target` | `http://127.0.0.1:8000` | http(s) | restart dev | куда `npm run dev` проксирует `/api` | ✅ |
+| `SEARCH_DEBOUNCE_MS`, `API_BASE_URL` (prep) | — | | | поиск — по Enter/кнопке, адрес — `/api` (D49) | ❌ |
 
 ## Журнал подбора
 

@@ -28,6 +28,7 @@ wse_embedding_service`, адрес — `embedding.address` в `config/common.yam
 | `GET /search` | `q` (обязателен; после нормализации 1..256 символов, ≤ 32 слов), `from` ≥ 0 (0), `size` 1..50 (10) | 200 `{"hits":[{"title","url","score"}],"total":17,"from":0,"size":10}` |
 | `GET /semantic` | `q` (те же правила), `k` 1..50 (10) | 200 `{"hits":[{"title","url","score"}]}` — k ближайших по косинусу, score по убыванию |
 | `GET /hybrid` | `q`, `k` 1..50 (10) | 200 `{"hits":[...]}` — RRF двух списков: BM25 (как `/search`) и kNN |
+| `GET /suggest` | `q` (может быть пустым), `size` 1..10 (5) | 200 `{"articles":[{"title","url"}],"did_you_mean":"…"\|null}` — подсказки поля поиска веб-интерфейса (go 6) |
 | `GET /health` | — | 200 `{"status":"ok"}` — процесс жив |
 | `GET /ready` | — | 200 `{"status":"ready","checks":{...}}` / 503 `not_ready` с причиной: ES недоступен, нет алиаса, чужая версия схемы, embedding-service не готов |
 
@@ -52,6 +53,20 @@ GET /semantic?q=how search engines work&k=10
 - `score` у `/hybrid` — RRF-скор `Σ weight / (rank_constant + rank)` по двум спискам (ранг с 1; документ, которого
   нет в списке, из него ничего не получает). Равные скоры — по лучшему рангу, затем по `url`. Абсолютное значение
   смысла не имеет, только порядок.
+
+`/suggest` (D48) — один запрос к Elasticsearch без embedding-service:
+
+- `articles` — `match_bool_prefix` по `title` с `operator: and`: все слова `q`, последнее — как префикс
+  (`apache l` → Apache Lucene, Apache License), лучшие по BM25.
+- `did_you_mean` — term suggester (`suggest_mode: missing`) по полю `suggest.correction_field` (`body`): слова `q`,
+  которых нет в индексе, заменяются ближайшими (≤ `max_edits` букв), регистр слова пользователя сохраняется
+  (`Elasticsearh` → `Elasticsearch`). Только когда статей не нашлось. Последнее слово без пробела после него ещё
+  набирается: его исправление в более короткое не предлагается (`how elast` → `null`, `how elast ` → `how east`) —
+  поле отправляет `q` с пробелом в конце, когда слово дописано. Ограничения ES по умолчанию: первая буква должна
+  совпасть (`prefix_length` 1: `kucene` → `kleene`), слова короче 4 букв не исправляются (`min_word_length`), опечатка,
+  которая сама встречается в текстах корпуса, не исправляется (`missing`). Нечего исправлять — `null`.
+- `q` короче `suggest.min_chars` (2) после нормализации — пустой ответ без ES; поле спрашивает на каждый символ, это не
+  ошибка. Длина и число слов — те же лимиты, что у `/search` (422).
 
 ### Ошибки
 

@@ -11,6 +11,7 @@ from wse_search_api.business.abstractions import (
     ReadinessService,
     SearchService,
     SemanticSearchService,
+    SuggestService,
 )
 
 
@@ -29,6 +30,11 @@ def hybrid_service(request: Request) -> HybridSearchService:
     return service
 
 
+def suggest_service(request: Request) -> SuggestService:
+    service: SuggestService = request.app.state.services.suggest
+    return service
+
+
 def readiness_service(request: Request) -> ReadinessService:
     service: ReadinessService = request.app.state.services.readiness
     return service
@@ -37,4 +43,5 @@ def readiness_service(request: Request) -> ReadinessService:
 SearchServiceDep = Annotated[SearchService, Depends(search_service)]
 SemanticServiceDep = Annotated[SemanticSearchService, Depends(semantic_service)]
 HybridServiceDep = Annotated[HybridSearchService, Depends(hybrid_service)]
+SuggestServiceDep = Annotated[SuggestService, Depends(suggest_service)]
 ReadinessServiceDep = Annotated[ReadinessService, Depends(readiness_service)]

@@ -20,10 +20,10 @@ import-linter · Docker / docker-compose · GitHub Actions. Версии — `uv
 | `db/wse_pages_migrations` | миграции БД страниц: `up / status / verify`, отдельное приложение | go 0 |
 | `services/crawler` (`wse_crawler`) | обход Википедии в `pages`: BFS, лимиты, дедуп по canonical, возобновление; без слоя `api` (one-shot CLI) | go 1 |
 | `services/indexer` (`wse_indexer`) | `pages` → title и body → `wiki_pages_v<N>` через `_bulk` → атомарное переключение алиаса `wiki_pages`; one-shot CLI | go 2 |
-| `services/search_api` (`wse_search_api`) | `GET /search` (BM25 `multi_match`), `/semantic` (kNN, вектор запроса — embedding-service), `/hybrid` (RRF в коде), `/health`, `/ready`; FastAPI + uvicorn, слой `api`, без PostgreSQL | go 3, go 5 |
+| `services/search_api` (`wse_search_api`) | `GET /search` (BM25 `multi_match`), `/semantic` (kNN, вектор запроса — embedding-service), `/hybrid` (RRF в коде), `/suggest` (подсказки UI), `/health`, `/ready`; FastAPI + uvicorn, слой `api`, без PostgreSQL | go 3, go 5, go 6 |
 | `eval` (`wse_eval`) | золотой набор `queries.yaml` (v2) и метрики nDCG/MRR/Recall/P@K + латентность через HTTP search-api, `--endpoint search\|semantic\|hybrid` | go 3, go 5 |
 | `services/embedding_service` (`wse_embedding_service`) | gRPC `Embed(text) -> vector` на all-MiniLM-L6-v2 (384), health, CLI `serve / health / embed / download`; единственный, кто знает модель | go 4 |
-| `web/` | React UI | go 6 |
+| `web/` | React UI: React 19, TypeScript, Vite, TanStack Query; слои `app → components → hooks → api, domain` (ESLint); конфиг `config/web.yaml` при сборке; nginx с `/api` → search-api; `npm run check`, `npm run e2e` | go 6 |
 | `config/` | YAML всех сервисов (одна среда) | go 0 |
 | `docs/tuning.md` · `docs/decisions.md` | реестр параметров · ADR | go 0 |
 | `conftest.py` | маркер уровня по папке, цикл событий Windows, одноразовые БД | go 0 |

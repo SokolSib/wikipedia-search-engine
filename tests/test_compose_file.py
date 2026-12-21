@@ -42,3 +42,15 @@ def test_indexer_reaches_the_embedding_service_on_its_configured_port() -> None:
     assert indexer["environment"]["INDEXER__EMBEDDING__ADDRESS"] == f"embedding-service:{port}"
     assert indexer["depends_on"]["embedding-service"]["condition"] == "service_healthy"
     assert f"{port}:{port}" in services["embedding-service"]["ports"]
+
+
+def test_web_proxies_api_to_search_api_on_its_configured_port() -> None:
+    """The UI calls /api only (D-go6-2 A); nginx must point at the port search-api really listens on."""
+    compose = yaml.safe_load((ROOT / "docker-compose.yml").read_text(encoding="utf-8"))
+    port = yaml.safe_load((ROOT / "config" / "search-api.yaml").read_text(encoding="utf-8"))["server"]["port"]
+    nginx = (ROOT / "web" / "nginx" / "default.conf").read_text(encoding="utf-8")
+
+    assert f"set $search_api http://search-api:{port};" in nginx
+    assert "resolver 127.0.0.11" in nginx  # a recreated search-api container is found again
+    assert compose["services"]["web"]["depends_on"]["search-api"]["condition"] == "service_started"
+    assert (ROOT / "web" / "Dockerfile.dockerignore").is_file()  # the root .dockerignore excludes web/

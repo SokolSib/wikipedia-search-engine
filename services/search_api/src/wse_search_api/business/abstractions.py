@@ -6,6 +6,7 @@ from typing import Protocol
 
 from wse_search_api.domain.query import Bm25Params
 from wse_search_api.domain.result import RankedResult, Readiness, SearchResult
+from wse_search_api.domain.suggestion import Suggestions
 
 
 class SearchService(Protocol):
@@ -35,6 +36,12 @@ class SemanticSearchService(Protocol):
 class HybridSearchService(Protocol):
     async def hybrid(self, text: str, *, k: int | None, overrides: dict[str, object] | None = None) -> RankedResult:
         """BM25 + kNN fused by RRF. ``overrides`` (BM25, kNN and RRF knobs) need debug mode."""
+        ...
+
+
+class SuggestService(Protocol):
+    async def suggest(self, text: str, *, size: int | None) -> Suggestions:
+        """Articles whose title starts like ``text`` and a spelling fix; ``size`` None = ``suggest.default_size``."""
         ...
 
 
