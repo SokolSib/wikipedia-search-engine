@@ -49,7 +49,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                         found.update(dict.fromkeys(ranked))
                     pool[query.id] = list(found)
                 print(yaml.safe_dump(pool, allow_unicode=True, sort_keys=False))
-    except (httpx.HTTPError, RuntimeError) as exc:
+    except (httpx.HTTPError, RuntimeError, ValueError) as exc:  # ValueError: a hit URL is not a /wiki/ page
         print(f"error: {exc}", file=sys.stderr)
         return 1
     return 0
@@ -65,7 +65,9 @@ def _parser() -> argparse.ArgumentParser:
         command.add_argument("--timeout", type=float, default=10.0, help="HTTP timeout, s")
     run = sub.choices["run"]
     run.add_argument("--param", action="append", help="BM25 override key=value (needs debug mode), repeatable")
-    run.add_argument("--k", type=int, default=10)
+    run.add_argument(
+        "--k", type=int, default=10, choices=range(1, 51), metavar="1..50", help="cutoff (search-api max page)"
+    )
     run.add_argument("--repeat", type=int, default=1, help="requests per query: stability check and latency samples")
     run.add_argument("--label", default="", help="name of the configuration in the report")
     run.add_argument("--out", type=Path, help="write the full report as JSON")

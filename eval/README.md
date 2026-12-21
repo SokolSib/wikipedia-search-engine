@@ -8,7 +8,9 @@
 uv run python -m wse_search_api                              # в другом окне; для --param нужен debug-режим:
 $env:SEARCH_API__DEBUG__ALLOW_PARAM_OVERRIDES = "true"
 
-uv run python -m wse_eval run --label baseline --repeat 5 --per-query
+uv run python -m wse_eval run --label default --repeat 5 --per-query
+# baseline = запрос ДЗ без minimum_should_match (пустое значение выключает его)
+uv run python -m wse_eval run --label baseline --param minimum_should_match= --repeat 5 --per-query
 uv run python -m wse_eval run --param tie_breaker=0.3 --param fuzziness=AUTO
 uv run python -m wse_eval pool --depth 20 --param-set "" --param-set "fuzziness=AUTO"   # кандидаты для разметки
 ```

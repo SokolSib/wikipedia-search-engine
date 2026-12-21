@@ -10,7 +10,7 @@ server:
 index:
   alias: wiki_pages            # assignment; the indexer switches it between wiki_pages_v<N>
 
-bm25:                          # the assignment query (D-go3-4 A) + minimum_should_match 75% chosen by the owner on the go 3 eval (D31)
+bm25:                          # the assignment query (D-go3-4 A) + minimum_should_match 75% chosen by the owner on the go 3 eval (D33)
   title_boost: 3               # title^3
   body_boost: 1                # body^1
   multi_match_type: best_fields   # best_fields | most_fields | cross_fields

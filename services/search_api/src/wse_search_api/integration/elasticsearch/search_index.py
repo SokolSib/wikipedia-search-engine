@@ -1,8 +1,12 @@
 """``SearchIndex`` on Elasticsearch 9 (``AsyncElasticsearch``, one client per process, created in ``host``).
 
 Two time limits (analysis D-go3-6): ``timeout`` inside the body bounds the search on the shards (Elasticsearch then
-answers ``timed_out: true`` with partial hits — rejected here as a timeout, partial ranking is not served), and the
-client ``request_timeout`` bounds the whole HTTP call. No retries between services (architecture.md §4, integration).
+answers ``timed_out: true`` with partial hits — rejected here as a timeout, partial ranking is not served; failed shards
+are rejected the same way), and the client ``request_timeout`` bounds the whole HTTP call. No retries between services
+(architecture.md §4, integration).
+
+``total`` is exact up to 10 000 hits (the Elasticsearch default ``track_total_hits``); beyond that it is a lower bound.
+Counting exactly costs a full pass over the matches, not worth it for a search page (index of ~100 docs in go 3).
 """
 
 from __future__ import annotations
@@ -23,6 +27,8 @@ from wse_search_api.domain.result import Readiness, SearchHit, SearchPage
 
 # JSON keys of the _search body that are Python keywords or reserved in the client signature.
 _CLIENT_ARGUMENTS = {"from": "from_", "_source": "source"}
+# Elasticsearch is overloaded (rejected execution, circuit breaker) or not ready: retryable, not a bad request.
+_UNAVAILABLE_STATUSES = frozenset({429, 503})
 
 
 class EsSearchIndex:
@@ -56,9 +62,13 @@ class EsSearchIndex:
         except TransportError as exc:
             raise SearchUnavailableError(f"Elasticsearch is unreachable: {exc}") from exc
         except ApiError as exc:
+            if exc.meta.status in _UNAVAILABLE_STATUSES:
+                raise SearchUnavailableError(f"Elasticsearch is overloaded: {exc.meta.status} {exc.message}") from exc
             raise SearchBackendError(f"Elasticsearch rejected the search: {exc.meta.status} {exc.message}") from exc
         if response.get("timed_out"):
             raise SearchTimeoutError(f"the search exceeded {body.get('timeout')} on the shards")
+        if failed := int(response.get("_shards", {}).get("failed", 0)):
+            raise SearchBackendError(f"the search failed on {failed} shard(s): partial results are not served")
         hits = response["hits"]
         return SearchPage(
             hits=tuple(_hit(hit) for hit in hits["hits"]),

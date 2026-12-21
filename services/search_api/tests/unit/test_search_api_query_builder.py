@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import dataclasses
+
 import pytest
 from wse_contracts.index_schema import FIELDS
 from wse_search_api.business.search import query_builder
@@ -15,7 +17,9 @@ from wse_search_api.domain.query import Bm25Params, MultiMatchType, Operator, Se
     [
         ("  distributed   systems ", "distributed systems"),
         ("a\tb\nc\r\nd", "a b c d"),
-        ("x\x00y\x1fz\u200bw", "x y z w"),  # control and format characters become spaces
+        ("x\x00y\x1fz\u2028w", "x y z w"),  # control characters and line separators become spaces
+        ("co\u00adoperation", "cooperation"),  # format characters (soft hyphen, zero width) are removed: no word split
+        ("zero\u200bwidth", "zerowidth"),
         ("Cafe\u0301", "Café"),  # NFC
         ("   ", ""),
         ("C# .NET", "C# .NET"),  # case and punctuation stay with the analyzer
@@ -96,3 +100,8 @@ def test_phrase_boost_adds_an_optional_title_phrase() -> None:
 def test_field_names_belong_to_the_index_contract() -> None:
     used = {query_builder.TITLE_FIELD, query_builder.BODY_FIELD, query_builder.ID_FIELD, query_builder.URL_FIELD}
     assert used <= set(FIELDS)
+
+
+def test_empty_minimum_should_match_is_not_sent() -> None:
+    query = build_query("a b", dataclasses.replace(Bm25Params(), minimum_should_match=""))
+    assert "minimum_should_match" not in query["multi_match"]

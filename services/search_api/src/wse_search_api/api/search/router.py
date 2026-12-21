@@ -39,7 +39,7 @@ async def search(
     type: Annotated[MultiMatchType | None, Query(description=_DEBUG)] = None,  # the Elasticsearch name
     tie_breaker: Annotated[float | None, Query(ge=0, le=1, description=_DEBUG)] = None,
     operator: Annotated[Operator | None, Query(description=_DEBUG)] = None,
-    minimum_should_match: Annotated[str | None, Query(pattern=r"^-?[0-9]{1,3}%?$", description=_DEBUG)] = None,
+    minimum_should_match: Annotated[str | None, Query(pattern=r"^(|-?[0-9]{1,3}%?)$", description=_DEBUG)] = None,
     fuzziness: Annotated[str | None, Query(pattern=r"^(AUTO|[0-2])$", description=_DEBUG)] = None,
     fuzziness_max_terms: Annotated[int | None, Query(ge=1, le=128, description=_DEBUG)] = None,
     phrase_boost: Annotated[float | None, Query(ge=0, le=100, description=_DEBUG)] = None,

@@ -21,7 +21,7 @@ def load(**env: str) -> SearchApiSettings:
 
 def test_defaults_are_the_assignment_query_plus_the_owner_choice() -> None:
     settings = load()
-    # title^3, body^1, best_fields, or (the assignment) + minimum_should_match 75% (owner, go 3 eval, D31)
+    # title^3, body^1, best_fields, or (the assignment) + minimum_should_match 75% (owner, go 3 eval, D33)
     assert bm25_defaults(settings) == dataclasses.replace(Bm25Params(), minimum_should_match="75%")
     assert settings.index.alias == "wiki_pages"
     assert settings.debug.allow_param_overrides is False

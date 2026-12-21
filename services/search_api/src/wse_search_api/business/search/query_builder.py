@@ -1,6 +1,7 @@
 """Builds the Elasticsearch ``_search`` body: a pure function, unit-tested without Elasticsearch (lesson 4).
 
-With default parameters the query is exactly the one of the assignment::
+With ``Bm25Params()`` (dataclass defaults) the query is exactly the one of the assignment; the shipped config adds
+``minimum_should_match: 75%`` (D33)::
 
     {"multi_match": {"query": "...", "fields": ["title^3", "body^1"], "type": "best_fields"}}
 

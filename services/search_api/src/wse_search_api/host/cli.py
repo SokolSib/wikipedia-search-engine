@@ -1,7 +1,9 @@
 """``python -m wse_search_api`` — runs the HTTP server (uvicorn, one process; long-lived container in compose).
 
-Exit codes: 0 — stopped by SIGINT/SIGTERM after a graceful shutdown (in-flight requests get
-``server.graceful_shutdown_s``); 1 — the start failed (Elasticsearch unreachable at warmup, port busy); 2 — configuration error.
+Exit codes: 0 — stopped by Ctrl+C (SIGINT) after a graceful shutdown (in-flight requests get
+``server.graceful_shutdown_s``); 1 — the start failed (Elasticsearch unreachable at warmup, port busy); 2 — configuration
+error. SIGTERM (``docker stop``) also shuts down gracefully, then uvicorn re-raises the signal, so the process ends with
+the conventional 143.
 """
 
 from __future__ import annotations
@@ -48,8 +50,16 @@ def main(argv: Sequence[str] | None = None) -> int:
         server_header=False,
     )
     server = uvicorn.Server(config)
-    asyncio.run(server.serve())
-    if not server.started:
+    try:
+        asyncio.run(server.serve())
+    except SystemExit as exc:  # uvicorn calls sys.exit(3) when the lifespan startup (warmup) fails
+        if exc.code in {0, None}:
+            return 0
+        _log.error("search-api did not start (see the errors above)")
+        return 1
+    except KeyboardInterrupt:  # uvicorn re-raises the captured SIGINT after the graceful shutdown
+        return 0
+    if not server.started:  # e.g. the port is busy: uvicorn logs it and returns
         _log.error("search-api did not start (see the errors above)")
         return 1
     return 0

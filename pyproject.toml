@@ -235,13 +235,13 @@ forbidden_modules = ["wse_search_api.integration.elasticsearch", "elasticsearch"
 name = "search-api: api does not reach implementations"
 type = "forbidden"
 source_modules = ["wse_search_api.api"]
-forbidden_modules = ["wse_search_api.integration.elasticsearch", "elasticsearch", "elastic_transport"]
+forbidden_modules = ["wse_search_api.integration.elasticsearch", "wse_search_api.business.search", "elasticsearch", "elastic_transport"]
 
 [[tool.importlinter.contracts]]
 name = "search-api: domain is infrastructure-free"
 type = "forbidden"
 source_modules = ["wse_search_api.domain"]
-forbidden_modules = ["psycopg", "psycopg_pool", "elasticsearch", "fastapi", "pydantic", "grpc", "httpx", "wse_common"]
+forbidden_modules = ["psycopg", "psycopg_pool", "elasticsearch", "elastic_transport", "aiohttp", "fastapi", "pydantic", "uvicorn", "yaml", "grpc", "httpx", "wse_common"]
 
 [[tool.importlinter.contracts]]
 name = "Applications are independent: search-api uses no other application"

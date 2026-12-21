@@ -43,13 +43,17 @@ GET /search?q=elasticsearch&from=0&size=3
 | 400 | `result_window_exceeded` | `from + size` > 10000 |
 | 503 | `index_unavailable` / `search_unavailable` | нет алиаса `wiki_pages` / Elasticsearch недоступен |
 | 504 | `search_timeout` | поиск не уложился в `search.timeout_ms` (частичную выдачу не отдаём) |
-| 502 | `search_backend_error` | Elasticsearch ответил ошибкой |
+| 502 | `search_backend_error` | Elasticsearch ответил ошибкой или упал на части шардов (частичную выдачу не отдаём) |
+
+ES перегружен (429, 503 от кластера) — тоже 503 `search_unavailable`. `total` точен до 10 000 совпадений, дальше —
+нижняя граница (умолчание ES `track_total_hits`).
 
 ### Debug-режим (только для подбора и отладки)
 
 `SEARCH_API__DEBUG__ALLOW_PARAM_OVERRIDES=true` разрешает переопределить в запросе параметры BM25 (`title_boost`,
 `body_boost`, `type`, `tie_breaker`, `operator`, `minimum_should_match`, `fuzziness`, `fuzziness_max_terms`,
 `phrase_boost`) и `explain=true` (объяснение скоринга в каждом hit). По умолчанию выключено: такие параметры → 422.
+Пустой `minimum_should_match=` выключает его — так получается запрос ДЗ без 75% (baseline eval).
 
 ## Запрос к Elasticsearch
 
@@ -76,8 +80,15 @@ GET /search?q=elasticsearch&from=0&size=3
 
 ## Тесты
 
-- `tests/unit` — нормализация, query builder, сервис с фейком индекса, HTTP-контракт через `TestClient`, настройки.
+- `tests/unit` — нормализация, query builder, сервис с фейком индекса, HTTP-контракт через `TestClient`, настройки,
+  перевод ошибок клиента ES в доменные (таймаут, недоступность, перегрузка, упавшие шарды) на заглушке клиента.
 - `tests/integration` — реальный Elasticsearch, временный индекс по схеме `wse_contracts.index_schema`: title весомее
-  body (пример ДЗ), пагинация, нет алиаса → 503, таймаут.
+  body (пример ДЗ), пагинация, explain, нет алиаса или чужая схема → 503, недоступный ES не даёт стартовать.
+
+## Коды выхода
+
+`0` — остановлен Ctrl+C после штатного завершения; `1` — не стартовал (ES недоступен на прогреве, порт занят);
+`2` — ошибка конфигурации. SIGTERM (`docker stop`) тоже завершает штатно, код процесса — `143` (uvicorn
+повторно поднимает сигнал).
 
 Качество выдачи — [`eval/`](../../eval/README.md).
