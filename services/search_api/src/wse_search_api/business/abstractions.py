@@ -1,4 +1,4 @@
-"""Protocols of the business services, used by ``api``."""
+"""Протоколы бизнес-сервисов, которыми пользуется ``api``."""
 
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ class SearchService(Protocol):
         overrides: dict[str, object] | None = None,
         explain: bool = False,
     ) -> SearchResult:
-        """BM25 search. ``size`` None = the configured default; ``overrides``/``explain`` need debug mode."""
+        """Поиск BM25. ``size`` None = умолчание из конфигурации; ``overrides``/``explain`` требуют debug-режима."""
         ...
 
     @property
@@ -28,20 +28,21 @@ class SearchService(Protocol):
 
 class SemanticSearchService(Protocol):
     async def semantic(self, text: str, *, k: int | None, overrides: dict[str, object] | None = None) -> RankedResult:
-        """kNN over the query vector. ``k`` None = ``knn.default_k``; ``overrides`` (``num_candidates``,
-        ``similarity``) need debug mode."""
+        """kNN по вектору запроса. ``k`` None = ``knn.default_k``; ``overrides`` (``num_candidates``,
+        ``similarity``) требуют debug-режима."""
         ...
 
 
 class HybridSearchService(Protocol):
     async def hybrid(self, text: str, *, k: int | None, overrides: dict[str, object] | None = None) -> RankedResult:
-        """BM25 + kNN fused by RRF. ``overrides`` (BM25, kNN and RRF knobs) need debug mode."""
+        """BM25 + kNN, слитые через RRF. ``overrides`` (параметры BM25, kNN и RRF) требуют debug-режима."""
         ...
 
 
 class SuggestService(Protocol):
     async def suggest(self, text: str, *, size: int | None) -> Suggestions:
-        """Articles whose title starts like ``text`` and a spelling fix; ``size`` None = ``suggest.default_size``."""
+        """Статьи, чей заголовок начинается как ``text``, и исправление опечаток; ``size`` None =
+        ``suggest.default_size``."""
         ...
 
 

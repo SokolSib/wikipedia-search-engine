@@ -1,29 +1,29 @@
-# web (React UI, web/). Read at build time by web/vite.config.ts and checked against web/config.schema.json.
-# Env override at build time: WEB__<SECTION>__<KEY>, e.g. WEB__SEARCH__PAGE_SIZE=20.
-# The UI always calls the API at /api (nginx in docker compose, the Vite proxy in dev): no API address here (D-go6-2 A).
-# Every key: docs/tuning.md, section Web. All keys apply on rebuild; dev.* only to `npm run dev`.
+# web (React UI, web/). Читается при сборке в web/vite.config.ts и проверяется по web/config.schema.json.
+# Переопределение через env при сборке: WEB__<SECTION>__<KEY>, например WEB__SEARCH__PAGE_SIZE=20.
+# UI всегда обращается к API по /api (nginx в docker compose, прокси Vite в dev): адреса API здесь нет (D-go6-2 A).
+# Все ключи: docs/tuning.md, раздел Web. Все ключи применяются при пересборке; dev.* — только к `npm run dev`.
 
 search:
-  default_mode: hybrid         # bm25 | semantic | hybrid — mode of a new search (D-go6-3 B; best nDCG@10 in go 5)
-  page_size: 10                # results per page in every mode (<= paging.max_size of search-api)
-  vector_top_k: 50             # k asked from /semantic and /hybrid, paged in the browser (D-go6-4 A; <= knn.max_k)
-  max_query_len: 256           # characters; the input stops there (= query.max_len of search-api)
-  max_window: 10000            # BM25 pages end at from + size = this (= paging.max_window of search-api; 400 beyond)
+  default_mode: hybrid         # bm25 | semantic | hybrid — режим нового поиска (D-go6-3 B; лучший nDCG@10 в go 5)
+  page_size: 10                # результатов на страницу в любом режиме (<= paging.max_size в search-api)
+  vector_top_k: 50             # k, запрашиваемый у /semantic и /hybrid, постранично в браузере (D-go6-4 A; <= knn.max_k)
+  max_query_len: 256           # символов; дальше ввод не идёт (= query.max_len в search-api)
+  max_window: 10000            # страницы BM25 заканчиваются на from + size = этому (= paging.max_window в search-api; дальше 400)
 
-suggest:                       # search-box suggestions from GET /api/suggest (D-go6-15 A)
+suggest:                       # подсказки строки поиска из GET /api/suggest (D-go6-15 A)
   enabled: true
-  min_chars: 2                 # ask from this many characters (= suggest.min_chars of search-api)
-  debounce_ms: 150             # wait after the last keystroke
-  size: 5                      # articles in the list (<= suggest.max_size of search-api)
+  min_chars: 2                 # запрашивать начиная со стольких символов (= suggest.min_chars в search-api)
+  debounce_ms: 150             # пауза после последнего нажатия клавиши
+  size: 5                      # статей в списке (<= suggest.max_size в search-api)
 
-thumbnails:                    # lead images of the articles from Wikipedia (D-go6-14 A); a letter tile otherwise
+thumbnails:                    # главные изображения статей из Википедии (D-go6-14 A); иначе плитка с буквой
   enabled: true
-  size_px: 96                  # requested width; shown at 48 css px (sharp on 2x screens)
-  api_url: https://en.wikipedia.org/w/api.php   # MediaWiki action API, one request per page; *.wikipedia.org only (CSP)
+  size_px: 96                  # запрашиваемая ширина; показывается в 48 css px (чётко на 2x-экранах)
+  api_url: https://en.wikipedia.org/w/api.php   # MediaWiki action API, один запрос на страницу; только *.wikipedia.org (CSP)
 
 http:
-  timeout_ms: 5000             # one API request; < 10 s, where nginx cuts the request (proxy_read_timeout)
-  retry: 1                     # repeats of a failed GET on network errors and 503 only
+  timeout_ms: 5000             # один запрос к API; < 10 с, где nginx обрывает запрос (proxy_read_timeout)
+  retry: 1                     # повторы неудачного GET только при сетевых ошибках и 503
 
 dev:
-  api_target: http://127.0.0.1:8000   # where `npm run dev` proxies /api
+  api_target: http://127.0.0.1:8000   # куда `npm run dev` проксирует /api

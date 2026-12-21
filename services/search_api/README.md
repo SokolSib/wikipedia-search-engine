@@ -9,12 +9,16 @@
 
 ## Запуск
 
-```powershell
-. "$env:USERPROFILE\wse-infra\local-credentials.ps1"   # не обязателен: search-api не ходит в PostgreSQL
+```bash
 uv run python -m wse_search_api                         # http://localhost:8000, OpenAPI — /docs
 uv run python -m wse_settings show --service search-api # итоговая конфигурация и источник каждого значения
 docker compose up -d search-api                         # в контейнере (ждёт healthy Elasticsearch)
 ```
+
+Секреты search-api не нужны: секции `postgres` в его схеме нет, `PG_PASSWORD` можно не задавать. Нужны только
+Elasticsearch (`elasticsearch.url`, по умолчанию `http://localhost:9200`) и для `/semantic`/`/hybrid` —
+embedding-service; адреса переопределяются env, например
+`export SEARCH_API__ELASTICSEARCH__URL=http://localhost:9200` (PowerShell: `$env:SEARCH_API__ELASTICSEARCH__URL = "..."`).
 
 Индекс строит indexer (`uv run python -m wse_indexer`). Пока алиаса `wiki_pages` нет, сервис работает, но `/ready` = 503,
 `/search` = 503 `index_unavailable`. `/semantic` и `/hybrid` нужен ещё embedding-service (`uv run python -m
@@ -26,11 +30,11 @@ wse_embedding_service`, адрес — `embedding.address` в `config/common.yam
 | Метод | Параметры | Ответ |
 |---|---|---|
 | `GET /search` | `q` (обязателен; после нормализации 1..256 символов, ≤ 32 слов), `from` ≥ 0 (0), `size` 1..50 (10) | 200 `{"hits":[{"title","url","score"}],"total":17,"from":0,"size":10}` |
-| `GET /semantic` | `q` (те же правила), `k` 1..50 (10) | 200 `{"hits":[{"title","url","score"}]}` — k ближайших по косинусу, score по убыванию |
+| `GET /semantic` | `q` (те же правила), `k` 1..50 (10) | 200 `{"hits":[{"title","url","score"}]}` — k ближайших по косинусу, score по убыванию (при равенстве — по url) |
 | `GET /hybrid` | `q`, `k` 1..50 (10) | 200 `{"hits":[...]}` — RRF двух списков: BM25 (как `/search`) и kNN |
 | `GET /suggest` | `q` (может быть пустым), `size` 1..10 (5) | 200 `{"articles":[{"title","url"}],"did_you_mean":"…"\|null}` — подсказки поля поиска веб-интерфейса (go 6) |
 | `GET /health` | — | 200 `{"status":"ok"}` — процесс жив |
-| `GET /ready` | — | 200 `{"status":"ready","checks":{...}}` / 503 `not_ready` с причиной: ES недоступен, нет алиаса, чужая версия схемы, embedding-service не готов |
+| `GET /ready` | — | 200 `{"status":"ready","checks":{...}}` / 503 `not_ready` с причиной: ES недоступен, нет алиаса, чужая версия схемы, `dims` поля `embedding` в индексе ≠ размеру векторов запроса (384), embedding-service не готов |
 
 ```text
 GET /search?q=elasticsearch&from=0&size=3
@@ -134,8 +138,8 @@ kNN (`/semantic`; `num_candidates = min(10000, max(100, k · 10))` — для k 
 
 ## Слои
 
-`api` (FastAPI-роутеры, DTO, единый обработчик ошибок) → `business` (`search`, `semantic`, `hybrid`, `health`: валидация →
-нормализация → query builder / RRF) → `integration` (`EsSearchIndex` на `AsyncElasticsearch`, `GrpcQueryEmbedder` поверх
+`api` (FastAPI-роутеры, DTO, единый обработчик ошибок) → `business` (`search`, `semantic`, `hybrid`, `suggest`, `health`:
+валидация → нормализация → query builder / RRF) → `integration` (`EsSearchIndex` на `AsyncElasticsearch`, `GrpcEmbeddingClient` поверх
 общего клиента `wse_contracts.embedding`) → `domain`; сборка — `host/container.py`, запуск — `host/cli.py`.
 Правила слоёв проверяет `lint-imports`.
 

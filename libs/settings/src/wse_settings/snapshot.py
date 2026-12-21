@@ -1,4 +1,4 @@
-"""Effective configuration as rows ``key | value | source`` with secrets masked (for CLI and startup log)."""
+"""Итоговая конфигурация строками ``key | value | source`` с замаскированными секретами (для CLI и лога старта)."""
 
 from __future__ import annotations
 
@@ -33,7 +33,7 @@ def snapshot(loaded: LoadedSettings[Any]) -> list[SnapshotRow]:
 
 
 def log_snapshot(logger: logging.Logger, loaded: LoadedSettings[Any]) -> None:
-    """One structured record with the masked effective configuration (RULES §7.1)."""
+    """Одна структурная запись с замаскированной итоговой конфигурацией (RULES §7.1)."""
     logger.info(
         "effective configuration",
         extra={

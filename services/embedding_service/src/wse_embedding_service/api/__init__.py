@@ -1,1 +1,1 @@
-"""gRPC API (= controllers): request -> business service -> response; errors -> status codes in one place."""
+"""gRPC API (= контроллеры): запрос -> бизнес-сервис -> ответ; ошибки -> коды статусов в одном месте."""

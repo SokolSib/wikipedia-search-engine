@@ -1,7 +1,7 @@
-"""Composition root: the only place that knows the implementations and wires them (architecture.md §4, host).
+"""Composition root: единственное место, которое знает реализации и связывает их (architecture.md §4, host).
 
-Lifetime: one PostgreSQL pool and one HTTP client per run; both are closed when the context exits — normal end,
-error or Ctrl+C (cancellation).
+Время жизни: один пул PostgreSQL и один HTTP-клиент на запуск; оба закрываются при выходе из контекста — обычное
+завершение, ошибка или Ctrl+C (отмена).
 """
 
 from __future__ import annotations
@@ -34,7 +34,7 @@ class Container:
 
 
 def user_agent(configured: str) -> str:
-    """Wikimedia User-Agent policy: ``<client>/<version> (<contact>) <library>/<version>``."""
+    """Политика User-Agent Wikimedia: ``<client>/<version> (<contact>) <library>/<version>``."""
     return f"{configured} httpx/{httpx.__version__}"
 
 
@@ -42,10 +42,10 @@ def user_agent(configured: str) -> str:
 async def build_container(
     settings: CrawlerSettings, *, transport: httpx.AsyncBaseTransport | None = None
 ) -> AsyncIterator[Container]:
-    """``transport`` replaces the network in tests (``httpx.MockTransport``); production passes nothing."""
+    """``transport`` подменяет сеть в тестах (``httpx.MockTransport``); в production ничего не передаётся."""
     http = settings.http
     async with AsyncExitStack() as stack:
-        executor = await DbExecutor.open(settings.postgres, application_name=APPLICATION_NAME)  # warmup: PG reachable
+        executor = await DbExecutor.open(settings.postgres, application_name=APPLICATION_NAME)  # warmup: PG доступен
         stack.push_async_callback(executor.close)
         agent = user_agent(http.user_agent)
         client = await stack.enter_async_context(
@@ -53,7 +53,7 @@ async def build_container(
                 headers={"User-Agent": agent},
                 timeout=httpx.Timeout(http.request_timeout_s),
                 limits=httpx.Limits(max_connections=http.concurrency, max_keepalive_connections=http.concurrency),
-                follow_redirects=True,  # robots.txt only; page redirects are followed hop by hop by the fetcher
+                follow_redirects=True,  # только robots.txt; редиректы страниц fetcher проходит по одному шагу
                 max_redirects=http.max_redirects,
                 transport=transport,
             )
@@ -61,7 +61,7 @@ async def build_container(
         robots: RobotsPolicy = AllowAllRobots()
         if http.respect_robots:
             robots_url = urlunsplit(("https", settings.crawl.allowed_host, "/robots.txt", "", ""))
-            robots = await ProtegoRobotsPolicy.load(client, robots_url, agent)  # warmup: fail before crawling
+            robots = await ProtegoRobotsPolicy.load(client, robots_url, agent)  # warmup: упасть до начала обхода
         fetcher = HttpPageFetcher(
             client,
             RateLimiter(http.rate_limit_rps),

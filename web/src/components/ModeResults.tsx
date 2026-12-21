@@ -1,4 +1,4 @@
-// Results of one search mode: summary line (count, browser-measured time), the list and the pager.
+// Результаты одного режима поиска: строка сводки (количество, время по замеру браузера), список и пагинатор.
 import { useEffect } from 'react';
 import type { SearchMode } from '../domain/modes';
 import { offsetOf } from '../domain/paging';
@@ -17,7 +17,7 @@ interface Props {
   q: string;
   page: number;
   onPage: (page: number) => void;
-  /** The URL asks for a page past the last one (an old link): go to the last page without a history entry. */
+  /** URL просит страницу за последней (старая ссылка): перейти на последнюю страницу без записи в истории. */
   onPageOutOfRange: (page: number) => void;
 }
 
@@ -64,7 +64,7 @@ export function ModeResults({ mode, q, page, onPage, onPageOutOfRange }: Props) 
       <ResultList
         mode={mode}
         hits={data.hits}
-        start={offsetOf(page, config.search.page_size) + 1}
+        start={offsetOf(data.page, config.search.page_size) + 1} // страница показанных хитов, а не той, что загружается
         sources={sourceRanks}
         stale={result.isStale}
       />

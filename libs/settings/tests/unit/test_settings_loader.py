@@ -73,8 +73,8 @@ def test_resolution_order_common_then_service_then_env(config_dir: Path) -> None
     )
 
     assert loaded.settings.postgres.host == "localhost"  # common
-    assert loaded.settings.postgres.pool_max_size == 7  # service overrides common
-    assert loaded.settings.demo.limit == 9  # env overrides service
+    assert loaded.settings.postgres.pool_max_size == 7  # service переопределяет common
+    assert loaded.settings.demo.limit == 9  # env переопределяет service
     assert loaded.sources["postgres.host"].kind is SourceKind.COMMON
     assert loaded.sources["postgres.pool_max_size"].kind is SourceKind.SERVICE
     assert str(loaded.sources["demo.limit"]) == "env:DEMO__DEMO__LIMIT"
@@ -242,3 +242,39 @@ def test_snapshot_masks_credentials_inside_urls(config_dir: Path) -> None:
     rows = {row.key: row for row in snapshot(loaded)}
     assert rows["demo.title"].value == f"http://{MASK}@h/x"
     assert rows["demo.title"].source == "env:DEMO__DEMO__TITLE"
+
+
+class ListSection(SettingsModel):
+    names: list[str]
+    weights: dict[str, float]
+    title: str
+
+
+class ListSettings(SettingsModel):
+    lists: ListSection
+
+
+@pytest.fixture
+def list_config_dir(config_dir: Path) -> Path:
+    (config_dir / "lists.yaml").write_text("lists:\n  names: [a]\n  weights: {a: 1}\n  title: t\n", encoding="utf-8")
+    return config_dir
+
+
+def load_lists(config_dir: Path, **env: str) -> ListSection:
+    return load_settings("lists", ListSettings, config_dir=config_dir, environ=env).settings.lists
+
+
+def test_env_list_and_mapping_values_are_json(list_config_dir: Path) -> None:
+    lists = load_lists(list_config_dir, LISTS__LISTS__NAMES='["x", "y"]', LISTS__LISTS__WEIGHTS='{"b": 2.5}')
+    assert (lists.names, lists.weights) == (["x", "y"], {"b": 2.5})
+
+
+@pytest.mark.parametrize("value", ["[not json", "{also not", "plain", "5", "null", "true", '["valid"]', '{"a": 1}'])
+def test_env_scalars_and_invalid_json_stay_strings(list_config_dir: Path, value: str) -> None:
+    """Скалярный ключ (а тем более пароль) никогда не разбирается как JSON, даже если значение — валидный JSON."""
+    assert load_lists(list_config_dir, LISTS__LISTS__TITLE=value).title == value
+
+
+def test_env_invalid_json_list_names_the_variable(list_config_dir: Path) -> None:
+    with pytest.raises(ConfigError, match=r"env:LISTS__LISTS__NAMES: lists\.names"):
+        load_lists(list_config_dir, LISTS__LISTS__NAMES="[x, y]")

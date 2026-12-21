@@ -1,4 +1,4 @@
-"""HTTP contract through FastAPI ``TestClient`` with a fake index: response shape, status codes, error format."""
+"""HTTP-контракт через FastAPI ``TestClient`` с fake-индексом: форма ответа, коды статуса, формат ошибок."""
 
 from __future__ import annotations
 
@@ -184,7 +184,7 @@ def test_debug_bounds_match_the_settings_schema(index: FakeSearchIndex) -> None:
     for client in client_for(index, debug=True):
         assert client.get("/search", params={"q": "x", "title_boost": 21}).status_code == 422
         assert client.get("/search", params={"q": "x", "fuzziness_max_terms": 33}).status_code == 422
-        assert client.get("/search", params={"q": "x", "fuzziness": ""}).status_code == 200  # switches it off
+        assert client.get("/search", params={"q": "x", "fuzziness": ""}).status_code == 200  # выключает его
 
 
 def test_unknown_path_uses_the_error_format(client: TestClient) -> None:

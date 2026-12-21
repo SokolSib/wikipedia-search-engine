@@ -1,7 +1,7 @@
-"""Migration runner: order, version table, advisory lock, one transaction per migration, checksums.
+"""Раннер миграций: порядок, таблица версий, advisory lock, одна транзакция на миграцию, контрольные суммы.
 
-The lock and the migrations use one dedicated connection (not a pool): a session-level advisory lock lives as long
-as the session, and a pool would reset or recycle the connection under it (go-0 analysis, Context7 psycopg).
+Блокировка и миграции используют одно выделенное соединение (не пул): session-level advisory lock живёт, пока
+жива сессия, а пул сбросил бы или пересоздал соединение под ним (анализ go-0, Context7 psycopg).
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ from wse_common.db import SqlScriptReader
 
 from wse_pages_migrations.migration import Migration, MigrationError
 
-#: Constant key of ``pg_advisory_lock`` shared by every runner of this database ("wse" + 1).
+#: Постоянный ключ ``pg_advisory_lock``, общий для всех раннеров этой БД ("wse" + 1).
 LOCK_KEY = 0x0077_7365_0001
 LOCK_POLL_S = 0.5
 
@@ -33,12 +33,12 @@ _log = logging.getLogger(__name__)
 class State(StrEnum):
     APPLIED = "applied"
     PENDING = "pending"
-    CHANGED = "changed"  # applied, but the script differs from the recorded checksum
-    MISSING = "missing"  # recorded in version_info, absent in code
-    OUT_OF_ORDER = "out-of-order"  # not applied, but a newer version already is (decision D14: never applied)
+    CHANGED = "changed"  # применена, но скрипт отличается от записанной контрольной суммы
+    MISSING = "missing"  # записана в version_info, в коде отсутствует
+    OUT_OF_ORDER = "out-of-order"  # не применена, но более новая версия уже применена (решение D14: не применяется)
 
 
-#: States that make ``up`` refuse to run and ``verify`` fail.
+#: Состояния, при которых ``up`` отказывается запускаться, а ``verify`` падает.
 BLOCKING = frozenset({State.CHANGED, State.MISSING, State.OUT_OF_ORDER})
 
 
@@ -57,7 +57,7 @@ class MigrationRunner:
         self._lock_timeout_s = lock_timeout_s
 
     async def up(self) -> list[Migration]:
-        """Apply every pending migration in version order. Refuses to run if an applied migration was changed."""
+        """Применить все ожидающие миграции в порядке версий. Отказ, если применённая миграция была изменена."""
         async with await self._connect() as conn:
             await self._acquire_lock(conn)
             try:
@@ -90,16 +90,16 @@ class MigrationRunner:
                 await _release_lock(conn)
 
     async def status(self) -> list[MigrationStatus]:
-        """State of every known and recorded migration; creates nothing."""
+        """Состояние каждой известной и записанной миграции; ничего не создаёт."""
         async with await self._connect() as conn:
             row = await (await conn.execute(_sql.read("version_table_exists.sql").text)).fetchone()
             return await self._statuses(conn, table_exists=bool(row and row["exists"]))
 
     async def verify(self) -> list[MigrationStatus]:
-        """Only the problems: changed, missing or out-of-order migrations. Empty list = the database matches the code."""
+        """Только проблемы: изменённые, отсутствующие и внеочередные миграции. Пустой список = БД соответствует коду."""
         return [s for s in await self.status() if s.state in BLOCKING]
 
-    # ------------------------------------------------------------ internals
+    # ------------------------------------------------------------ внутреннее
 
     async def _connect(self) -> AsyncConnection[DictRow]:
         return await AsyncConnection.connect(self._conninfo, autocommit=True, row_factory=dict_row)
@@ -155,7 +155,7 @@ class MigrationRunner:
 
 
 async def _release_lock(conn: AsyncConnection[DictRow]) -> None:
-    # Closing the session releases the lock anyway; never let a failed unlock hide the original error.
+    # Закрытие сессии всё равно снимает блокировку; неудачный unlock не должен скрыть исходную ошибку.
     try:
         await conn.execute("SELECT pg_advisory_unlock(%(key)s)", {"key": LOCK_KEY})
     except psycopg.Error:

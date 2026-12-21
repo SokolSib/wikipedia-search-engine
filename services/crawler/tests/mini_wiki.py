@@ -1,11 +1,12 @@
-"""A synthetic Wikipedia for tests: no network, same HTML shape as en.wikipedia.org in 2026 (analysis §4).
+"""Синтетическая Википедия для тестов: без сети, та же форма HTML, что у en.wikipedia.org в 2026 (анализ §4).
 
-- Article links are absolute ``https://en.wikipedia.org/wiki/<Title>`` with ``rel="mw:WikiLink"`` inside
-  ``#mw-content-text``; navigation and footer links live outside it; anchors and ``./Category:`` links inside.
-- A wiki redirect answers **200** at the alias URL with ``<link rel="canonical">`` of the target.
-- ``http_redirects`` answer 301 (like a lower-case title), ``scripted`` returns given responses in order (429, 5xx ...).
+- Ссылки на статьи — абсолютные ``https://en.wikipedia.org/wiki/<Title>`` с ``rel="mw:WikiLink"`` внутри
+  ``#mw-content-text``; ссылки навигации и футера — вне его; якоря и ссылки ``./Category:`` — внутри.
+- Вики-редирект отвечает **200** по URL алиаса с ``<link rel="canonical">`` цели.
+- ``http_redirects`` отвечают 301 (как заголовок в нижнем регистре), ``scripted`` отдаёт заданные ответы по порядку
+  (429, 5xx ...).
 
-Real Wikipedia pages are not stored in the repository: their text is CC BY-SA and needs attribution.
+Настоящие страницы Википедии в репозитории не хранятся: их текст под CC BY-SA и требует атрибуции.
 """
 
 from __future__ import annotations
@@ -62,25 +63,25 @@ def article_html(
 
 @dataclass
 class MiniWiki:
-    pages: dict[str, str] = field(default_factory=dict)  # title -> html (200)
-    http_redirects: dict[str, str] = field(default_factory=dict)  # title -> target title (301)
-    scripted: dict[str, list[httpx.Response]] = field(default_factory=dict)  # title -> responses in order
+    pages: dict[str, str] = field(default_factory=dict)  # заголовок -> html (200)
+    http_redirects: dict[str, str] = field(default_factory=dict)  # заголовок -> заголовок цели (301)
+    scripted: dict[str, list[httpx.Response]] = field(default_factory=dict)  # заголовок -> ответы по порядку
     robots: str | None = WIKI_ROBOTS  # None -> 404
-    robots_status: int = 200  # e.g. 503: robots.txt unavailable
-    requests: list[str] = field(default_factory=list)  # every page request (robots.txt excluded)
+    robots_status: int = 200  # напр. 503: robots.txt недоступен
+    requests: list[str] = field(default_factory=list)  # каждый запрос страницы (без robots.txt)
 
     def article(self, title: str, *links: str) -> MiniWiki:
         self.pages[title] = article_html(title, links)
         return self
 
     def alias(self, alias: str, target: str) -> MiniWiki:
-        """Wiki redirect: 200 at the alias URL, same content as the target, canonical = target, "Redirected from"."""
+        """Вики-редирект: 200 по URL алиаса, то же содержимое, что у цели, canonical = цель, "Redirected from"."""
         links = self._links_of(target)
         self.pages[alias] = article_html(target, links, canonical=target, redirected_from=alias)
         return self
 
     def tree(self, root: str, fanout: int, depth: int) -> MiniWiki:
-        """``root`` -> ``root.1`` … ``root.<fanout>`` -> … down to ``depth`` levels below the root."""
+        """``root`` -> ``root.1`` … ``root.<fanout>`` -> … вниз на ``depth`` уровней от корня."""
         children = [f"{root}.{i}" for i in range(1, fanout + 1)] if depth > 0 else []
         self.article(root, *children)
         for child in children:
@@ -117,15 +118,16 @@ class MiniWiki:
 
 
 class FakeFetcher:
-    """``PageFetcher`` over a ``MiniWiki`` without httpx: business tests see only the protocol.
+    """``PageFetcher`` поверх ``MiniWiki`` без httpx: бизнес-тесты видят только протокол.
 
-    Follows one 301, maps non-2xx to ``FetchError``; ``max_delay_s`` shuffles completion order of concurrent fetches.
+    Проходит один 301, отображает не-2xx в ``FetchError``; ``max_delay_s`` перемешивает порядок завершения параллельных
+    скачиваний.
     """
 
     def __init__(self, wiki: MiniWiki, *, max_delay_s: float = 0.0, seed: int = 0) -> None:
         self._wiki = wiki
         self._max_delay_s = max_delay_s
-        self._random = random.Random(seed)  # noqa: S311 — test timing only
+        self._random = random.Random(seed)  # noqa: S311 — только тайминги теста
 
     async def fetch(self, page_url: str) -> FetchedPage:
         if self._max_delay_s:

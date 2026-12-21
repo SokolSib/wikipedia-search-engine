@@ -1,5 +1,5 @@
--- Version table of the migration runner (analogue of FluentMigrator VersionInfo).
--- checksum: sha256 of the migration script; an applied migration must never be edited (verify).
+-- Таблица версий раннера миграций (аналог VersionInfo во FluentMigrator).
+-- checksum: sha256 скрипта миграции; применённую миграцию никогда нельзя править (verify).
 CREATE TABLE IF NOT EXISTS public.version_info (
     version     BIGINT      PRIMARY KEY,
     description TEXT        NOT NULL,

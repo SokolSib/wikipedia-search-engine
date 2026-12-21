@@ -1,4 +1,4 @@
-"""In-memory implementations of the indexer protocols (architecture.md §5: fakes instead of mocks)."""
+"""In-memory реализации протоколов индексатора (architecture.md §5: фейки вместо моков)."""
 
 from __future__ import annotations
 
@@ -63,11 +63,11 @@ class FakeIndex:
     bulk_calls: list[int] = field(default_factory=list)
     finished: list[tuple[str, str, str]] = field(default_factory=list)
     fail_delete: bool = False
-    concrete: set[str] = field(default_factory=set)  # indices created by hand under the alias name
-    refreshed: set[str] = field(default_factory=set)  # like ES with refresh -1: count sees nothing before refresh
-    bulk_error: BaseException | None = None  # raised by the next bulk_index (e.g. CancelledError for Ctrl+C)
+    concrete: set[str] = field(default_factory=set)  # индексы, созданные руками под именем alias
+    refreshed: set[str] = field(default_factory=set)  # как ES с refresh -1: count ничего не видит до refresh
+    bulk_error: BaseException | None = None  # бросается следующим bulk_index (например, CancelledError для Ctrl+C)
     switch_error: BaseException | None = None
-    schema: dict[str, int | None] = field(default_factory=dict)  # overrides _meta.schema_version per index
+    schema: dict[str, int | None] = field(default_factory=dict)  # переопределяет _meta.schema_version по индексу
 
     async def alias_targets(self, alias: str) -> list[str]:
         if alias in self.concrete:
@@ -106,7 +106,7 @@ class FakeIndex:
         if self.switch_error is not None:
             raise self.switch_error
         targets = self.aliases.get(alias, [])
-        if missing := [old for old in remove_from if old not in targets]:  # ES with must_exist: all or nothing
+        if missing := [old for old in remove_from if old not in targets]:  # ES с must_exist: всё или ничего
             raise AliasSwitchRejectedError(f"aliases [{alias}] missing on {missing}")
         self.aliases[alias] = [*(t for t in targets if t not in remove_from), to]
 
@@ -121,11 +121,11 @@ class FakeIndex:
 
 @dataclass
 class FakeEmbedder:
-    """``EmbeddingClient`` in memory: records the texts and how many calls were in flight at once."""
+    """``EmbeddingClient`` в памяти: запоминает тексты и сколько вызовов шло одновременно."""
 
     dims: int = EMBEDDING_DIMS
-    error: BaseException | None = None  # raised by every call
-    fail_texts: set[str] = field(default_factory=set)  # raise ``error`` only for texts containing one of these
+    error: BaseException | None = None  # бросается каждым вызовом
+    fail_texts: set[str] = field(default_factory=set)  # ``error`` только для текстов, где есть одна из этих строк
     texts: list[str] = field(default_factory=list)
     in_flight: int = 0
     max_in_flight: int = 0
@@ -139,7 +139,7 @@ class FakeEmbedder:
         self.in_flight += 1
         self.max_in_flight = max(self.max_in_flight, self.in_flight)
         try:
-            await asyncio.sleep(0)  # let the other calls of the batch start
+            await asyncio.sleep(0)  # даём стартовать остальным вызовам порции
             self.texts.append(text)
             if self.error is not None and (not self.fail_texts or any(part in text for part in self.fail_texts)):
                 raise self.error

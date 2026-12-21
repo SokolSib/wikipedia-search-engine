@@ -1,4 +1,4 @@
-// The page: header, status, search box, mode tabs, results. The search itself lives in the URL (D-go6-8 A).
+// Страница: шапка, статус, поле поиска, вкладки режимов, результаты. Сам поиск живёт в URL (D-go6-8 A).
 import { useState } from 'react';
 import { About } from '../components/About';
 import { CompareTable } from '../components/CompareTable';
@@ -19,7 +19,7 @@ export function App() {
   const [state, navigate] = useUrlState();
   const availability = useReadiness();
   const q = normalizeQuery(state.q, config.search.max_query_len);
-  // The box shows q of the URL whenever it changes (search, Back, a shared link); typing changes only the box.
+  // Поле показывает q из URL при каждом его изменении (поиск, Back, присланная ссылка); ввод меняет только поле.
   const [text, setText] = useState(state.q);
   const [shownQ, setShownQ] = useState(state.q);
   if (shownQ !== state.q) {
@@ -51,7 +51,7 @@ export function App() {
                 onPage={(page) => {
                   navigate({ ...state, q, page });
                   window.scrollTo({ top: 0 });
-                  // Focus leaves the pager (its "next" may become disabled) for the summary of the new page.
+                  // Фокус уходит с пагинатора (его «следующая» может стать disabled) на сводку новой страницы.
                   document.getElementById('results-summary')?.focus({ preventScroll: true });
                 }}
                 onPageOutOfRange={(page) => navigate({ ...state, q, page }, { replace: true })}

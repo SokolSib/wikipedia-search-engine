@@ -1,8 +1,12 @@
 .tabs {
   display: flex;
   gap: 2px;
-  border-bottom: 1px solid var(--line);
-  overflow-x: auto;
+  /* Базовая линия — inset-тень, а не border: подчёркивание активной вкладки рисуется поверх неё без отрицательного
+     margin. Margin -1px вылезал за блок на 1px, а overflow-x: auto превращает в auto и overflow-y, поэтому
+     браузер рисовал вертикальную полосу прокрутки со стрелками рядом с вкладками. */
+  box-shadow: inset 0 -1px 0 var(--line);
+  overflow-x: auto; /* узкие экраны: вкладки прокручиваются вбок */
+  overflow-y: hidden;
 }
 
 .tab {
@@ -10,7 +14,6 @@
   align-items: center;
   gap: 6px;
   padding: 8px 14px;
-  margin-bottom: -1px;
   border: 0;
   border-bottom: 2px solid transparent;
   background: transparent;
@@ -18,6 +21,11 @@
   font-size: 0.92rem;
   white-space: nowrap;
   cursor: pointer;
+}
+
+.tab:focus-visible {
+  /* .tabs обрезает overflow (без scrollbar, см. выше): глобальное кольцо (offset 2px) обрезалось бы — рисуем внутри. */
+  outline-offset: -2px;
 }
 
 .tab:hover {

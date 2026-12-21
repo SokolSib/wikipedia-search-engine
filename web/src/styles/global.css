@@ -1,4 +1,4 @@
-/* Colours of Wikipedia (D-go6 §6: style «Википедия»): white, dark ink, link blue; the dark theme is the same at night. */
+/* Цвета Википедии (D-go6 §6: стиль «Википедия»): белый, тёмные чернила, синие ссылки; тёмная тема — то же ночью. */
 :root {
   color-scheme: light dark;
   --bg: #ffffff;

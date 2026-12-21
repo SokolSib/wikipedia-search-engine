@@ -1,3 +1,3 @@
--- Every stored page URL: the visited set of a resumed crawl.
+-- URL всех сохранённых страниц: множество посещённых для возобновлённого обхода.
 SELECT url
 FROM pages;

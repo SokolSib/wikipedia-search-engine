@@ -1,4 +1,4 @@
-"""``PageDao`` on PostgreSQL: SQL from ``scripts/``, executed by the shared ``DbExecutor`` (no commit here)."""
+"""``PageDao`` на PostgreSQL: SQL из ``scripts/``, выполняется общим ``DbExecutor`` (commit здесь нет)."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""HTTP contract of ``/semantic`` and ``/hybrid`` and the embedding part of ``/ready`` (FastAPI ``TestClient``, fakes)."""
+"""HTTP-контракт ``/semantic`` и ``/hybrid`` и embedding-часть ``/ready`` (FastAPI ``TestClient``, fakes)."""
 
 from __future__ import annotations
 
@@ -142,10 +142,10 @@ def test_debug_parameters_in_debug_mode(index: FakeSearchIndex) -> None:
         ("/semantic", {"num_candidates": 0}),
         ("/semantic", {"num_candidates": 10_001}),
         ("/semantic", {"similarity": 1.5}),
-        ("/semantic", {"num_candidates": 5}),  # below k = 10: Elasticsearch would answer 400
+        ("/semantic", {"num_candidates": 5}),  # меньше k = 10: Elasticsearch ответил бы 400
         ("/hybrid", {"window": 201}),
         ("/hybrid", {"knn_weight": -1}),
-        ("/hybrid", {"window": 5}),  # below k
+        ("/hybrid", {"window": 5}),  # меньше k
     ],
 )
 def test_debug_parameter_values_are_validated(
@@ -166,10 +166,10 @@ def test_openapi_documents_both_endpoints(client: TestClient) -> None:
 @pytest.mark.parametrize(
     ("path", "params", "unknown"),
     [
-        ("/semantic", {"q": "x", "minimum_should_match": ""}, "minimum_should_match"),  # a BM25 knob on kNN
+        ("/semantic", {"q": "x", "minimum_should_match": ""}, "minimum_should_match"),  # параметр BM25 на kNN
         ("/semantic", {"q": "x", "size": 20}, "size"),
         ("/search", {"q": "x", "rank_constant": 10}, "rank_constant"),
-        ("/hybrid", {"q": "x", "rank_constnt": 10}, "rank_constnt"),  # a typo
+        ("/hybrid", {"q": "x", "rank_constnt": 10}, "rank_constnt"),  # опечатка
     ],
 )
 def test_unknown_parameters_are_422_not_ignored(

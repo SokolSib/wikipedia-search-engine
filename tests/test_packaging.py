@@ -1,4 +1,4 @@
-"""Every ``.sql`` of a workspace package ends up in its wheel (analogue of the ``sql-embedded-resource`` check)."""
+"""Каждый ``.sql`` пакета workspace попадает в его wheel (аналог проверки ``sql-embedded-resource``)."""
 
 from __future__ import annotations
 

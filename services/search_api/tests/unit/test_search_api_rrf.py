@@ -1,4 +1,4 @@
-"""Reciprocal rank fusion (lesson 6): positions only, weights, stable ties."""
+"""Reciprocal rank fusion (урок 6): только позиции, веса, стабильные равенства."""
 
 from __future__ import annotations
 
@@ -37,7 +37,8 @@ def test_weights_scale_a_list_and_zero_turns_it_off() -> None:
 
 
 def test_a_branch_turned_off_does_not_touch_the_tie_break() -> None:
-    # Z and B tie at rank 2 (B wins by url); Z at rank 1 of a weight-0 list must not win the tie for Z
+    # Z и B равны на ранге 2 (B выигрывает по url); Z на ранге 1 в списке с весом 0 не должен
+    # выиграть это равенство за Z
     lists = [Ranking([hit("X", 1.0), hit("Z", 1.0)], 1.0), Ranking([hit("Y", 1.0), hit("B", 1.0)], 1.0)]
     fused = fuse([*lists, Ranking([hit("Z", 1.0)], 0.0)], rank_constant=60, limit=10)
     assert [item.title for item in fused] == ["X", "Y", "B", "Z"]
@@ -45,9 +46,9 @@ def test_a_branch_turned_off_does_not_touch_the_tie_break() -> None:
 
 def test_ties_go_to_the_best_rank_then_the_url() -> None:
     fused = fuse([Ranking([hit("Z", 1.0)], 1.0), Ranking([hit("A", 1.0)], 1.0)], rank_constant=60, limit=10)
-    assert [item.title for item in fused] == ["A", "Z"]  # same rank 1, same score: by url
+    assert [item.title for item in fused] == ["A", "Z"]  # тот же ранг 1, тот же score: по url
 
-    # c = 0: Z gets 2 / 2 at rank 2, A gets 1 / 1 at rank 1 — both exactly 1.0; the better best rank wins over the url
+    # c = 0: Z получает 2 / 2 на ранге 2, A — 1 / 1 на ранге 1, у обоих ровно 1.0; лучший ранг важнее url
     weighted = fuse(
         [Ranking([hit("B", 1.0), hit("Z", 1.0)], 2.0), Ranking([hit("A", 1.0)], 1.0)], rank_constant=0, limit=10
     )

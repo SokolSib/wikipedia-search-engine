@@ -1,4 +1,4 @@
-"""Defaults match the assignment and the owner decisions of go 2; a wrong value stops the service with the key named."""
+"""Умолчания соответствуют заданию и решениям владельца go 2; неверное значение останавливает сервис с именем ключа."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from wse_indexer.domain.errors import IndexBuildError
 from wse_indexer.domain.report import IndexReport
 from wse_indexer.host import cli
 from wse_indexer.host.container import indexer_options
-from wse_indexer.host.settings import SERVICE_NAME, IndexerSettings
+from wse_indexer.host.settings import SERVICE_NAME, IndexerSettings, config_warnings
 from wse_settings import ConfigError, load_settings
 
 CONFIG_DIR = Path(__file__).parents[4] / "config"
@@ -74,13 +74,16 @@ def test_cli_exits_2_on_configuration_error(
     assert "bulk.batch_docs" in capsys.readouterr().err
 
 
-def run_cli(monkeypatch: pytest.MonkeyPatch, outcome: BaseException | None, *, switched: bool = False) -> int:
-    """``cli.main`` with the run replaced: it fills the report like the service does, then ends with ``outcome``."""
+def run_cli(
+    monkeypatch: pytest.MonkeyPatch, outcome: BaseException | None, *, switched: bool = False, sent: bool = False
+) -> int:
+    """``cli.main`` с подменённым прогоном: он заполняет отчёт, как это делает сервис, и завершается ``outcome``."""
     monkeypatch.setenv("WSE_CONFIG_DIR", str(CONFIG_DIR))
     monkeypatch.setenv("PG_PASSWORD", "placeholder")
 
     async def fake_index(settings: IndexerSettings, report: IndexReport) -> None:
         report.index, report.indexed, report.switched = "wiki_pages_v1", 3, switched
+        report.switch_sent = sent or switched
         if outcome is not None:
             raise outcome
 
@@ -116,4 +119,34 @@ def test_cli_interrupt_after_the_switch_says_the_new_index_serves(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     assert run_cli(monkeypatch, KeyboardInterrupt(), switched=True) == cli.EXIT_INTERRUPTED
-    assert "after the alias switch: wiki_pages_v1 serves" in capsys.readouterr().err  # JSON log on stderr
+    assert "after the alias switch: wiki_pages_v1 serves" in capsys.readouterr().err  # JSON-лог в stderr
+
+
+def test_cli_interrupt_during_the_switch_says_the_outcome_is_unknown(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert run_cli(monkeypatch, asyncio.CancelledError(), sent=True) == cli.EXIT_INTERRUPTED
+    err = capsys.readouterr().err
+    assert "outcome unknown, check GET _alias/wiki_pages" in err and "still points at the previous" not in err
+
+
+def test_cli_interrupt_before_the_switch_says_the_alias_is_untouched(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert run_cli(monkeypatch, KeyboardInterrupt()) == cli.EXIT_INTERRUPTED
+    assert "the alias still points at the previous index" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("env", "warned"),
+    [
+        ({"INDEXER__INDEX__REPLICAS": "1"}, True),  # green ждёт реплику, которую единственный узел никогда не назначит
+        ({"INDEXER__INDEX__REPLICAS": "1", "INDEXER__INDEX__WAIT_FOR_STATUS": "yellow"}, False),
+        ({}, False),  # конфиг репозитория: 0 реплик, green
+    ],
+)
+def test_replicas_with_green_are_a_startup_warning_not_an_error(env: dict[str, str], warned: bool) -> None:
+    warnings = config_warnings(load(**env))
+
+    assert bool(warnings) is warned
+    assert all("index.replicas" in w and "single-node" in w for w in warnings)

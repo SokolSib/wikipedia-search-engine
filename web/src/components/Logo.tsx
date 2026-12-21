@@ -1,4 +1,4 @@
-// Own mark of the app: an open book and a magnifier (D-go6 §6, the header). Not the Wikipedia logo.
+// Собственный знак приложения: открытая книга и лупа (D-go6 §6, шапка). Не логотип Википедии.
 export function Logo({ size = 40 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 40 40" aria-hidden="true" focusable="false">

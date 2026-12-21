@@ -1,4 +1,4 @@
-// Every visible text of the UI in one place (D-go6-13 A: Russian interface).
+// Весь видимый текст UI в одном месте (D-go6-13 A: русский интерфейс).
 import type { ViewMode } from './domain/modes';
 
 export const strings = {

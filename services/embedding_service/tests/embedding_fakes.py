@@ -1,4 +1,4 @@
-"""Fakes of the integration ports (in-memory, deterministic): no model download in unit tests."""
+"""Фейки портов integration (in-memory, детерминированные): в unit-тестах модель не скачивается."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from wse_embedding_service.domain.embedding import Embedding
 
 
 def fake_vector(text: str, dims: int = 384) -> list[float]:
-    """Deterministic unit vector derived from the text."""
+    """Детерминированный единичный вектор, выведенный из текста."""
     seed = hashlib.sha256(text.encode()).digest()
     raw = [((seed[i % len(seed)] + i) % 17) - 8.0 for i in range(dims)]
     norm = math.sqrt(sum(value * value for value in raw)) or 1.0
@@ -22,7 +22,7 @@ def fake_vector(text: str, dims: int = 384) -> list[float]:
 class FakeModel:
     dims: int = 384
     name: str = "fake/model"
-    returns: list[float] | None = None  # fixed answer (wrong size, NaN, ...)
+    returns: list[float] | None = None  # фиксированный ответ (не тот размер, NaN, ...)
     error: Exception | None = None
     calls: list[str] = field(default_factory=list)
 
@@ -35,7 +35,7 @@ class FakeModel:
 
 @dataclass
 class FakeEmbedder:
-    """``TextEmbedder`` for the API tests: the business errors are raised on demand."""
+    """``TextEmbedder`` для тестов API: бизнес-ошибки бросаются по требованию."""
 
     dims: int = 384
     error: Exception | None = None

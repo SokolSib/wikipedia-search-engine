@@ -1,5 +1,5 @@
-// Build-time configuration of the UI: config/web.yaml checked by config.schema.json, then env WEB__SECTION__KEY.
-// The same model as the Python services (RULES §7.1): every key is in the file, a bad value stops the build.
+// Конфигурация UI на этапе сборки: config/web.yaml, проверенный по config.schema.json, затем env WEB__SECTION__KEY.
+// Та же модель, что у Python-сервисов (RULES §7.1): каждый ключ есть в файле, плохое значение останавливает сборку.
 import { readFileSync } from 'node:fs';
 import { parse } from 'yaml';
 
@@ -18,7 +18,7 @@ interface Schema {
 
 export class ConfigError extends Error {}
 
-/** Validates the subset of JSON Schema used by config.schema.json; errors name the file and the key. */
+/** Проверяет подмножество JSON Schema, используемое config.schema.json; ошибки называют файл и ключ. */
 export function validate(value: Json | undefined, schema: Schema, path: string, file: string): void {
   const where = `${file}: ${path || '(root)'}`;
   switch (schema.type) {
@@ -77,7 +77,7 @@ function envValue(name: string, raw: string, type: Schema['type']): Json {
   return raw;
 }
 
-/** Applies WEB__SECTION__KEY variables, converting the text to the type the schema declares. */
+/** Применяет переменные WEB__SECTION__KEY, приводя текст к типу, который объявляет схема. */
 export function applyEnv(config: Record<string, Json>, schema: Schema, env: Record<string, string | undefined>) {
   for (const [name, raw] of Object.entries(env)) {
     const match = /^WEB__([A-Z0-9]+(?:_[A-Z0-9]+)*)__([A-Z0-9]+(?:_[A-Z0-9]+)*)$/.exec(name);

@@ -1,4 +1,4 @@
-// Lead images of the shown articles; any failure leaves the letter tiles (the search itself must not suffer).
+// Заглавные изображения показанных статей; любой сбой оставляет плитки с буквами (сам поиск страдать не должен).
 import { useQuery } from '@tanstack/react-query';
 import { fetchThumbnails } from '../api/wikipediaApi';
 import { config } from '../config';
@@ -6,7 +6,7 @@ import { wikiTitleOf } from '../domain/articles';
 
 const EMPTY = new Map<string, string>();
 
-/** url -> image URL for the given article URLs. */
+/** url -> URL изображения для переданных URL статей. */
 export function useThumbnails(urls: readonly string[]): Map<string, string> {
   const settings = config.thumbnails;
   const titles = urls

@@ -1,8 +1,8 @@
-"""The gRPC server (``grpc.aio``): Embed + standard health, message limits, graceful shutdown.
+"""gRPC-сервер (``grpc.aio``): Embed + стандартный health, лимиты сообщений, graceful shutdown.
 
-Shutdown: SIGTERM (``docker stop``, POSIX) or Ctrl+C -> health NOT_SERVING -> ``server.stop(grace)``: new calls are
-rejected, in-flight ones get ``server.graceful_shutdown_s``. The SIGTERM handler is installed before the model load
-(``terminate_event``): the process is PID 1 in the container, and PID 1 ignores SIGTERM without a handler.
+Остановка: SIGTERM (``docker stop``, POSIX) или Ctrl+C -> health NOT_SERVING -> ``server.stop(grace)``: новые вызовы
+отклоняются, незавершённым даётся ``server.graceful_shutdown_s``. Обработчик SIGTERM ставится до загрузки модели
+(``terminate_event``): в контейнере процесс — PID 1, а PID 1 без обработчика игнорирует SIGTERM.
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ _MB = 1024 * 1024
 
 
 class StartError(Exception):
-    """The server could not start (the port is busy or the address is invalid)."""
+    """Сервер не смог стартовать (порт занят или адрес некорректен)."""
 
 
 @dataclass(slots=True)
@@ -40,14 +40,14 @@ class RunningServer:
 
 
 async def start_server(embedder: TextEmbedder, settings: ServerSection) -> RunningServer:
-    """Binds and starts; the port 0 picks a free one (tests). Health turns SERVING once the server runs."""
+    """Биндит и запускает; порт 0 выбирает свободный (тесты). Health переходит в SERVING, когда сервер запущен."""
     limit = settings.grpc_max_message_mb * _MB
     server = grpc.aio.server(
         maximum_concurrent_rpcs=settings.max_concurrent_rpcs,
         options=[
             ("grpc.max_receive_message_length", limit),
             ("grpc.max_send_message_length", limit),
-            # Linux: gRPC sets SO_REUSEPORT by default, and a second server would silently share the busy port.
+            # Linux: gRPC по умолчанию ставит SO_REUSEPORT, и второй сервер молча разделил бы занятый порт.
             ("grpc.so_reuseport", 0),
         ],
     )
@@ -57,7 +57,7 @@ async def start_server(embedder: TextEmbedder, settings: ServerSection) -> Runni
     address = f"{settings.host}:{settings.port}"
     try:
         port = server.add_insecure_port(address)
-    except RuntimeError as exc:  # grpc raises when it cannot bind
+    except RuntimeError as exc:  # grpc бросает исключение, если не может сделать bind
         raise StartError(f"cannot listen on {address}: {exc}") from exc
     if port == 0:
         raise StartError(f"cannot listen on {address}")
@@ -68,7 +68,7 @@ async def start_server(embedder: TextEmbedder, settings: ServerSection) -> Runni
 
 
 def terminate_event() -> asyncio.Event:
-    """An event set by SIGTERM (POSIX; on Windows Ctrl+C cancels the task instead)."""
+    """Event, который выставляет SIGTERM (POSIX; на Windows вместо этого Ctrl+C отменяет задачу)."""
     stop = asyncio.Event()
     with contextlib.suppress(NotImplementedError):
         asyncio.get_running_loop().add_signal_handler(signal.SIGTERM, stop.set)
@@ -76,12 +76,12 @@ def terminate_event() -> asyncio.Event:
 
 
 async def serve(embedder: TextEmbedder, settings: ServerSection, stop: asyncio.Event) -> None:
-    if stop.is_set():  # SIGTERM came during the model load: do not open the port at all
+    if stop.is_set():  # SIGTERM пришёл во время загрузки модели: порт вообще не открываем
         _log.info("embedding-service stopped before it started")
         return
     running = await start_server(embedder, settings)
     try:
         await stop.wait()
-    finally:  # also on Ctrl+C: asyncio.run cancels this task, the shutdown still runs
+    finally:  # и при Ctrl+C: asyncio.run отменяет эту задачу, остановка всё равно выполняется
         _log.info("embedding-service stopping", extra={"grace_s": settings.graceful_shutdown_s})
         await running.stop(settings.graceful_shutdown_s)

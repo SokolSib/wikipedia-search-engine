@@ -1,4 +1,4 @@
-// The page against a fake search-api (fetch stubbed): modes, URL state, paging, suggestions, errors, theme.
+// Страница против фейкового search-api (fetch подменён): режимы, состояние URL, пагинация, подсказки, ошибки, тема.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -156,9 +156,9 @@ describe('suggestions', () => {
 
     const list = await screen.findByRole('listbox');
     expect(await within(list).findByText('Apache Lucene')).toBeInTheDocument();
-    expect(within(list).getAllByRole('option')).toHaveLength(4); // 1 article + 3 modes
+    expect(within(list).getAllByRole('option')).toHaveLength(4); // 1 статья + 3 режима
 
-    await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{Enter}'); // article, bm25, semantic
+    await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{Enter}'); // статья, bm25, semantic
     await waitFor(() => expect(window.location.search).toBe('?q=apache+l&mode=semantic'));
   });
 
@@ -191,11 +191,12 @@ describe('theme', () => {
   it('remembers the chosen theme and applies it to the page', async () => {
     const user = userEvent.setup();
     renderApp();
-    await user.click(screen.getByRole('radio', { name: 'Тёмная' }));
+    await user.click(screen.getByRole('button', { name: 'Тёмная' }));
+    expect(screen.getByRole('button', { name: 'Тёмная' })).toHaveAttribute('aria-pressed', 'true');
     expect(document.documentElement.dataset.theme).toBe('dark');
     expect(window.localStorage.getItem('wse-theme')).toBe('dark');
 
-    await user.click(screen.getByRole('radio', { name: 'Как в системе' }));
+    await user.click(screen.getByRole('button', { name: 'Как в системе' }));
     expect(document.documentElement.dataset.theme).toBeUndefined();
   });
 });
@@ -285,7 +286,7 @@ describe('deep review fixes', () => {
     await user.type(box, 'elasticsearh');
     expect(await screen.findByText('elasticsearch')).toBeInTheDocument();
 
-    // the next answer hangs: the old fix must not stay offered for "elasticsearh d"
+    // следующий ответ зависает: старое исправление не должно оставаться в предложениях для "elasticsearh d"
     vi.stubGlobal(
       'fetch',
       vi.fn(
@@ -307,5 +308,61 @@ describe('deep review fixes', () => {
     await screen.findByText('Найдено: 23');
     await user.click(screen.getByRole('button', { name: 'Далее' }));
     await waitFor(() => expect(document.activeElement?.id).toBe('results-summary'));
+  });
+});
+
+describe('final review fixes', () => {
+  it('numbers the hits shown by their own page while the next BM25 page loads', async () => {
+    let release: () => void = () => {};
+    const user = userEvent.setup();
+    renderApp('/?q=lucene&mode=bm25');
+    await screen.findByText('Найдено: 23');
+    const list = screen.getByRole('link', { name: 'Bm 1' }).closest('ol')!;
+    expect(list).toHaveAttribute('start', '1');
+
+    // страница 2 зависает: страница 1 остаётся на экране (keepPreviousData) и должна сохранить номера 1-10
+    const fetchPage1 = globalThis.fetch;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: string) =>
+        input.includes('from=10')
+          ? new Promise<Response>((resolve) => {
+              release = () => void fetchPage1(input).then(resolve);
+            })
+          : fetchPage1(input),
+      ),
+    );
+    await user.click(screen.getByRole('button', { name: 'Далее' }));
+    await waitFor(() => expect(window.location.search).toBe('?q=lucene&mode=bm25&page=2'));
+    expect(screen.getByRole('link', { name: 'Bm 1' }).closest('ol')).toHaveAttribute('start', '1');
+
+    release();
+    await waitFor(() =>
+      expect(screen.getByRole('link', { name: 'Bm 11' }).closest('ol')).toHaveAttribute('start', '11'),
+    );
+  });
+
+  it('shows no empty comparison table when every mode failed', async () => {
+    serve((url) =>
+      url.pathname.startsWith('/api/') && url.pathname !== '/api/suggest'
+        ? { status: 503, body: { error: { code: 'index_unavailable', message: 'down' } } }
+        : happy(url),
+    );
+    renderApp('/?q=lucene&mode=compare');
+    await waitFor(() => expect(screen.getAllByRole('alert')).toHaveLength(3));
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    expect(screen.queryByText(/ничего не найдено/u)).not.toBeInTheDocument();
+  });
+
+  it('renders a hit with a non-http(s) address as text, not as a link', async () => {
+    serve((url) =>
+      url.pathname === '/api/hybrid'
+        ? { body: { hits: [{ title: 'Evil', url: 'javascript:alert(1)', score: 1 }, ...hits('Bm', 2)] } }
+        : happy(url),
+    );
+    renderApp('/?q=lucene');
+    expect(await screen.findByRole('link', { name: 'Bm 1' })).toBeInTheDocument();
+    expect(screen.getByText('Evil')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Evil' })).not.toBeInTheDocument();
   });
 });

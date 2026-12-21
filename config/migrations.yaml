@@ -1,5 +1,5 @@
-# Migrations of the pages database (db/wse_pages_migrations). Overrides config/common.yaml.
-# Env example: MIGRATIONS__POSTGRES__HOST=postgres
+# Миграции базы страниц (db/wse_pages_migrations). Переопределяет config/common.yaml.
+# Пример env: MIGRATIONS__POSTGRES__HOST=postgres
 
 migrations:
-  lock_timeout_s: 60   # how long to wait for another run holding the advisory lock
+  lock_timeout_s: 60   # сколько ждать другой запуск, держащий advisory lock

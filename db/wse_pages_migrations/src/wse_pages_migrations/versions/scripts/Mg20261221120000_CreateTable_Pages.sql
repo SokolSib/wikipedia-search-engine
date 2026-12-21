@@ -1,9 +1,9 @@
--- Table pages: Wikipedia pages downloaded by the crawler; the only place where HTML is stored (course constraint 2).
--- Columns are exactly the ones of the course assignment (owner decision go-1 D-go1-1 A):
---   url        canonical article URL (<link rel="canonical">), unique -> no duplicates, ON CONFLICT (url) DO NOTHING;
---   title      text of h1#firstHeading;
---   status     HTTP status of the stored response;
---   created_at time of download in UTC (TIMESTAMP without time zone, as in the assignment; written by the crawler).
+-- Таблица pages: страницы Википедии, скачанные crawler; единственное место, где хранится HTML (ограничение курса 2).
+-- Колонки ровно из задания курса (решение владельца go-1 D-go1-1 A):
+--   url        канонический URL статьи (<link rel="canonical">), уникальный -> без дублей, ON CONFLICT (url) DO NOTHING;
+--   title      текст h1#firstHeading;
+--   status     HTTP-статус сохранённого ответа;
+--   created_at время скачивания в UTC (TIMESTAMP без часового пояса, как в задании; пишет crawler).
 CREATE TABLE pages (
     id          BIGSERIAL PRIMARY KEY,
     url         TEXT UNIQUE NOT NULL,

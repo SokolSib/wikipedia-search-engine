@@ -1,4 +1,4 @@
-"""Migration ``CreateTable_Pages``: the table of the course assignment on an empty database, repeated ``up`` is a no-op."""
+"""Миграция ``CreateTable_Pages``: таблица из задания курса на пустой БД, повторный ``up`` ничего не делает."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from wse_pages_migrations.discovery import discover
 from wse_pages_migrations.runner import MigrationRunner
 from wse_settings.sections import PostgresSettings
 
-# Exactly the columns of the assignment (go-1 decision D-go1-1 A).
+# Ровно колонки из задания (решение go-1 D-go1-1 A).
 EXPECTED_COLUMNS = [
     ("id", "bigint", "NO"),
     ("url", "text", "NO"),

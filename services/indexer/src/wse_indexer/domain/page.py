@@ -1,4 +1,4 @@
-"""What the indexer reads (a stored page) and what it writes (a search document)."""
+"""Что индексатор читает (сохранённая страница) и что пишет (поисковый документ)."""
 
 from __future__ import annotations
 
@@ -7,17 +7,17 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True, slots=True)
 class SourcePage:
-    """A row of ``pages``: HTML is the source of truth and never leaves PostgreSQL (course constraint 2)."""
+    """Строка ``pages``: HTML — источник истины и никогда не покидает PostgreSQL (ограничение курса 2)."""
 
     id: int
     url: str
-    title: str | None  # h1 text stored by the crawler: fallback only, the indexer extracts the title itself
+    title: str | None  # текст h1, сохранённый краулером: только запасной вариант, title индексатор извлекает сам
     html: str
 
 
 @dataclass(frozen=True, slots=True)
 class DocumentDraft:
-    """A document before its vector: the text fields and the text the embedding service turns into the vector."""
+    """Документ до получения вектора: текстовые поля и текст, который embedding-сервис превращает в вектор."""
 
     id: int
     url: str
@@ -28,13 +28,13 @@ class DocumentDraft:
 
 @dataclass(frozen=True, slots=True)
 class IndexDocument:
-    """Document of index ``wiki_pages`` — exactly the fields of the assignment (``_id`` = ``id``)."""
+    """Документ индекса ``wiki_pages`` — ровно поля из задания (``_id`` = ``id``)."""
 
     id: int
     url: str
     title: str
     body: str
-    embedding: tuple[float, ...]  # from embedding-service over gRPC (HW Embedding Service); the indexer has no model
+    embedding: tuple[float, ...]  # от embedding-service по gRPC (ДЗ Embedding Service); у индексатора нет модели
 
     @classmethod
     def of(cls, draft: DocumentDraft, embedding: tuple[float, ...]) -> IndexDocument:

@@ -1,49 +1,49 @@
-# Indexer (services/indexer). Overrides config/common.yaml. Every key: docs/tuning.md, section Indexer.
-# Env example: INDEXER__BULK__BATCH_DOCS=100, INDEXER__ELASTICSEARCH__URL=http://elasticsearch:9200
+# Индексатор (services/indexer). Переопределяет config/common.yaml. Все ключи: docs/tuning.md, раздел Indexer.
+# Пример env: INDEXER__BULK__BATCH_DOCS=100, INDEXER__ELASTICSEARCH__URL=http://elasticsearch:9200
 
 index:
-  alias: wiki_pages            # assignment: the name clients query; physical index is wiki_pages_v<N> (D-go2-1 B)
-  keep_previous: 1             # previous versions kept for a rollback (alias switch back by hand)
-  analyzer: standard           # owner decision go 2 (D-go2-2 A): mapping of the assignment; "english" -> go 3 eval
-  synonyms: []                 # Solr format "ES, Elasticsearch"; empty until the go 3 eval (D-go2-3 A)
-  bm25_k1: 1.2                 # Elasticsearch defaults; tuned in go 3
+  alias: wiki_pages            # задание: имя, к которому обращаются клиенты; физический индекс — wiki_pages_v<N> (D-go2-1 B)
+  keep_previous: 1             # сколько предыдущих версий хранить для отката (alias переключается обратно вручную)
+  analyzer: standard           # решение владельца go 2 (D-go2-2 A): маппинг из задания; "english" -> eval go 3
+  synonyms: []                 # формат Solr "ES, Elasticsearch"; пусто до eval go 3 (D-go2-3 A)
+  bm25_k1: 1.2                 # умолчания Elasticsearch; подбираются в go 3
   bm25_b: 0.75
-  title_bm25_b: 0.75           # own similarity for the short title field
+  title_bm25_b: 0.75           # своя similarity для короткого поля title
   shards: 1
-  replicas: 0                  # single node: replicas would keep the index yellow
-  refresh_interval: 1s         # after the load
-  wait_for_status: green       # the alias switches only to a ready index
+  replicas: 0                  # один узел: с репликами индекс остался бы yellow
+  refresh_interval: 1s         # после загрузки
+  wait_for_status: green       # alias переключается только на готовый индекс
   ready_timeout_s: 30
 
 bulk:
-  batch_docs: 50               # documents per _bulk request
-  max_bytes: 10485760          # 10 MiB: a request above it is split by the client
-  max_retries: 3               # HTTP 429 only (Elasticsearch back-pressure)
+  batch_docs: 50               # документов на один запрос _bulk
+  max_bytes: 10485760          # 10 MiB: запрос больше этого клиент разбивает
+  max_retries: 3               # только HTTP 429 (back-pressure Elasticsearch)
   initial_backoff_s: 2
   max_backoff_s: 60
-  max_failed_docs: 0           # more failures -> the new index is deleted, the alias stays
+  max_failed_docs: 0           # больше сбоев -> новый индекс удаляется, alias остаётся прежним
   refresh_interval_during_load: "-1"
-  request_timeout_s: 60        # _bulk, settings, refresh; elasticsearch.request_timeout_s (10) stays for light calls
+  request_timeout_s: 60        # _bulk, settings, refresh; elasticsearch.request_timeout_s (10) остаётся для лёгких вызовов
 
 read:
-  batch_size: 100              # pages read from PostgreSQL at once (HTML in memory)
+  batch_size: 100              # страниц читается из PostgreSQL за раз (HTML в памяти)
 
 body:
-  content_selector: "#mw-content-text"   # the article, without menus, table of contents and footer
-  exclude_selectors: [script, style]     # owner decision go 2 (D-go2-4 A): what the assignment requires
-  exclude_sections: []                   # e.g. [See also, References, External links] — candidate for the go 3 eval
-  max_chars: 0                           # 0 = no limit
+  content_selector: "#mw-content-text"   # статья без меню, оглавления и подвала
+  exclude_selectors: [script, style]     # решение владельца go 2 (D-go2-4 A): то, что требует задание
+  exclude_sections: []                   # например, [See also, References, External links] — кандидат для eval go 3
+  max_chars: 0                           # 0 = без ограничения
 
-embedding:                     # embedding-service over gRPC (HW Embedding Service); address: config/common.yaml
-  text_source: lead            # owner decision go 4 (D-go4-1 B): title + lead paragraphs; body = title + start of the body
-  max_chars: 1500              # text sent per page; the model reads 256 tokens (~1000-1300 chars), the rest it cuts itself
-  concurrency: 4               # Embed calls in flight
-  timeout_s: 10                # deadline of one call; no retries between services
-  ready_timeout_s: 120         # wait for embedding-service at start (it loads the model first)
+embedding:                     # embedding-service по gRPC (ДЗ Embedding Service); адрес: config/common.yaml
+  text_source: lead            # решение владельца go 4 (D-go4-1 B): title + вводные абзацы; body = title + начало тела
+  max_chars: 1500              # текст, отправляемый на страницу; модель читает 256 токенов (~1000-1300 символов), остальное обрезает сама
+  concurrency: 4               # одновременных вызовов Embed
+  timeout_s: 10                # дедлайн одного вызова; без ретраев между сервисами
+  ready_timeout_s: 120         # ожидание embedding-service на старте (сначала он загружает модель)
   max_message_mb: 4
 
-vectors:                       # field embedding of wiki_pages (reindex to change)
-  dims: 384                    # assignment (all-MiniLM-L6-v2); checked against embedding-service at start
-  index_type: hnsw             # owner decision go 4 (D-go4-4 A): no quantization (ES 9.6 default for 384 is bbq_hnsw)
-  hnsw_m: 16                   # Elasticsearch defaults
+vectors:                       # поле embedding в wiki_pages (для изменения — переиндексация)
+  dims: 384                    # задание (all-MiniLM-L6-v2); сверяется с embedding-service на старте
+  index_type: hnsw             # решение владельца go 4 (D-go4-4 A): без квантования (умолчание ES 9.6 для 384 — bbq_hnsw)
+  hnsw_m: 16                   # умолчания Elasticsearch
   hnsw_ef_construction: 100

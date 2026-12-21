@@ -1,9 +1,10 @@
-"""Runs the golden set against a running search-api over HTTP and aggregates metrics and latency.
+"""Прогоняет golden set на запущенном search-api по HTTP и агрегирует метрики и задержку.
 
-Each query is sent ``repeat`` times: metrics come from the first answer, every repeat must return the same ranking
-(RULES §7.2: a baseline run twice gives the same metrics), latency samples are all requests (client-side, ms).
-Parameters other than the service defaults are sent as debug overrides (``debug.allow_param_overrides: true``).
-Endpoints (go 5): ``search`` (BM25, ``from``/``size``), ``semantic`` (kNN) and ``hybrid`` (RRF) — the last two take ``k``.
+Каждый запрос отправляется ``repeat`` раз: метрики берутся из первого ответа, каждый повтор должен вернуть то же
+ранжирование (RULES §7.2: baseline, запущенный дважды, даёт те же метрики), замеры задержки — все запросы
+(на стороне клиента, мс). Параметры, отличные от умолчаний сервиса, отправляются как debug-переопределения
+(``debug.allow_param_overrides: true``). Endpoint-ы (go 5): ``search`` (BM25, ``from``/``size``), ``semantic`` (kNN)
+и ``hybrid`` (RRF) — последние два принимают ``k``.
 """
 
 from __future__ import annotations
@@ -23,7 +24,7 @@ class QueryRun:
     query: GoldenQuery
     ranked: tuple[str, ...]
     metrics: QueryMetrics
-    stable: bool  # every repeat returned the same ranking
+    stable: bool  # каждый повтор вернул то же ранжирование
 
 
 @dataclass(frozen=True, slots=True)
@@ -87,12 +88,12 @@ def run_eval(
 
 
 ENDPOINTS = ("search", "semantic", "hybrid")
-WINDOW_PARAMS = ("q", "from", "size", "k")  # set by eval itself from --k / --depth
+WINDOW_PARAMS = ("q", "from", "size", "k")  # задаются самим eval из --k / --depth
 
 
 def check_request(params: Mapping[str, str], endpoint: str) -> None:
-    """``ValueError`` before any request: an unknown endpoint, or a ``--param`` that would move the evaluated window
-    (``from=5`` would score page 2 while the report claims the top K)."""
+    """``ValueError`` до любого запроса: неизвестный endpoint или ``--param``, который сдвинул бы оцениваемое окно
+    (``from=5`` оценил бы страницу 2, тогда как отчёт заявляет top K)."""
     if endpoint not in ENDPOINTS:
         raise ValueError(f"endpoint must be one of {', '.join(ENDPOINTS)}, got {endpoint!r}")
     if clash := sorted(set(params) & set(WINDOW_PARAMS)):

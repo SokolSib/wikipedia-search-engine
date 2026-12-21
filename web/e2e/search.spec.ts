@@ -1,4 +1,4 @@
-// The user's path through the UI (go 6 AC-1…AC-6) in Chromium, search-api replaced by page.route.
+// Путь пользователя по UI (go 6 AC-1…AC-6) в Chromium; search-api подменён через page.route.
 import { expect, test, type Page } from '@playwright/test';
 
 const hits = (prefix: string, count: number) =>
@@ -93,7 +93,7 @@ test('suggestions: keyboard picks a mode, the spelling fix is offered', async ({
   await box.fill('');
   await box.pressSequentially('elasticsearh');
   await page.getByRole('option', { name: 'elasticsearch' }).click();
-  await expect(page).toHaveURL(/\?q=elasticsearch&mode=bm25$/); // the fix keeps the chosen mode
+  await expect(page).toHaveURL(/\?q=elasticsearch&mode=bm25$/); // исправление сохраняет выбранный режим
   await expect(box).toHaveValue('elasticsearch');
 });
 
@@ -110,12 +110,12 @@ test('semantic search down: a clear message, keyword search still works', async 
 test('the dark theme survives a reload', async ({ page }) => {
   await fakeApi(page);
   await page.goto('/');
-  await page.getByRole('radio', { name: 'Тёмная' }).click();
-  // The bundle is blocked: only the inline script of index.html can set the theme before the first paint.
+  await page.getByRole('button', { name: 'Тёмная' }).click();
+  // Бандл заблокирован: выставить тему до первой отрисовки может только inline-скрипт index.html.
   await page.route('**/assets/*.js', (route) => route.abort());
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await page.unroute('**/assets/*.js');
   await page.reload();
-  await expect(page.getByRole('radio', { name: 'Тёмная' })).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByRole('button', { name: 'Тёмная' })).toHaveAttribute('aria-pressed', 'true');
 });

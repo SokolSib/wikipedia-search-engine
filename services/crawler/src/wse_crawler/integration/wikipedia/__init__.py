@@ -1,1 +1,1 @@
-"""Wikipedia: page fetcher (httpx), robots.txt (protego), request rate limiter."""
+"""Википедия: fetcher страниц (httpx), robots.txt (protego), ограничитель частоты запросов."""

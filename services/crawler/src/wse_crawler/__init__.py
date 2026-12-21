@@ -1,1 +1,1 @@
-"""Crawler service: BFS over Wikipedia articles, pages stored in PostgreSQL (course HW "Web Crawler")."""
+"""Сервис crawler: BFS по статьям Википедии, страницы хранятся в PostgreSQL (ДЗ курса "Web Crawler")."""

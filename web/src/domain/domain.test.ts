@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { displayUrl, initialOf, wikiTitleOf } from './articles';
+import { displayUrl, initialOf, safeArticleUrl, wikiTitleOf } from './articles';
 import { isViewMode, pagesOnServer } from './modes';
 import { pageCount, pagerItems, slicePage } from './paging';
 import { normalizeQuery } from './query';
@@ -47,7 +47,7 @@ describe('paging', () => {
   it('shows first, last and neighbours with gaps', () => {
     expect(pagerItems(1, 3)).toEqual([1, 2, 3]);
     expect(pagerItems(6, 20)).toEqual([1, 'gap', 4, 5, 6, 7, 8, 'gap', 20]);
-    expect(pagerItems(4, 7)).toEqual([1, 2, 3, 4, 5, 6, 7]); // a gap of one page shows the page
+    expect(pagerItems(4, 7)).toEqual([1, 2, 3, 4, 5, 6, 7]); // разрыв в одну страницу показывает саму страницу
   });
 });
 
@@ -81,5 +81,14 @@ describe('articles', () => {
 
   it('shows the address as a breadcrumb', () => {
     expect(displayUrl('https://en.wikipedia.org/wiki/Ra%C3%BAl_Rojas')).toBe('en.wikipedia.org › wiki › Raúl_Rojas');
+  });
+
+  it('links only http(s) addresses', () => {
+    expect(safeArticleUrl('https://en.wikipedia.org/wiki/Lucene')).toBe('https://en.wikipedia.org/wiki/Lucene');
+    expect(safeArticleUrl('HTTP://example.org/x')).toBe('HTTP://example.org/x');
+    expect(safeArticleUrl('javascript:alert(1)')).toBeUndefined();
+    expect(safeArticleUrl(' https://example.org')).toBeUndefined();
+    expect(safeArticleUrl('data:text/html,x')).toBeUndefined();
+    expect(safeArticleUrl('//example.org/x')).toBeUndefined();
   });
 });

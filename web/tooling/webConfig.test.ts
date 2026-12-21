@@ -1,9 +1,9 @@
-// config/web.yaml as committed passes its schema; bad values and unknown keys stop the build (RULES §7.1).
+// Закоммиченный config/web.yaml проходит схему; плохие значения и неизвестные ключи останавливают сборку (RULES §7.1).
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ConfigError, loadWebConfig } from './webConfig';
 
-// vitest runs from web/ (npm test, CI)
+// vitest запускается из web/ (npm test, CI)
 const CONFIG = resolve(process.cwd(), '../config/web.yaml');
 const SCHEMA = resolve(process.cwd(), 'config.schema.json');
 

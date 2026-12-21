@@ -1,7 +1,7 @@
-"""One error format for every failure: ``{"error": {"code", "message", "details"?}}`` (go-0 design §2.4).
+"""Единый формат для любой ошибки: ``{"error": {"code", "message", "details"?}}`` (go-0 design §2.4).
 
-Domain errors -> HTTP status in this single place (analysis D-go3-6), the same role as the team's
-``AddMoedeloApiResponseBehavior``. FastAPI's own validation and 404/405 answers are converted to the same format.
+Доменные ошибки -> HTTP-статус в одном этом месте (analysis D-go3-6), та же роль, что у командного
+``AddMoedeloApiResponseBehavior``. Собственные ответы FastAPI на валидацию и 404/405 приводятся к тому же формату.
 """
 
 from __future__ import annotations
@@ -30,7 +30,7 @@ from wse_search_api.domain.errors import (
 
 _log = logging.getLogger(__name__)
 
-# Order matters only for subclasses; these are siblings under SearchError.
+# Порядок важен только для подклассов; здесь все — соседи под SearchError.
 DOMAIN_ERRORS: dict[type[SearchError], tuple[int, str]] = {
     InvalidQueryError: (422, "validation_error"),
     ResultWindowExceededError: (400, "result_window_exceeded"),
@@ -61,22 +61,22 @@ async def _on_search_error(request: Request, exc: Exception) -> JSONResponse:
     status, code = next(
         (mapped for kind, mapped in DOMAIN_ERRORS.items() if isinstance(exc, kind)), (500, "internal_error")
     )
-    level = logging.WARNING if status >= 500 else logging.INFO  # noqa: PLR2004 - HTTP class boundary
+    level = logging.WARNING if status >= 500 else logging.INFO  # noqa: PLR2004 - граница класса HTTP-статусов
     _log.log(level, "search rejected", extra={"status": status, "code": code, "reason": str(exc)})
     return error_response(status, code, str(exc))
 
 
 async def _on_validation_error(request: Request, exc: Exception) -> JSONResponse:
-    assert isinstance(exc, RequestValidationError)  # noqa: S101 - registered for this type only
+    assert isinstance(exc, RequestValidationError)  # noqa: S101 - зарегистрирован только для этого типа
     details = [{"loc": ".".join(str(part) for part in error["loc"]), "msg": error["msg"]} for error in exc.errors()]
     _log.info("request rejected", extra={"status": 422, "code": "validation_error", "details": details})
     return error_response(422, "validation_error", "invalid request parameters", details)
 
 
 async def _on_http_error(request: Request, exc: Exception) -> JSONResponse:
-    assert isinstance(exc, StarletteHTTPException)  # noqa: S101 - registered for this type only
+    assert isinstance(exc, StarletteHTTPException)  # noqa: S101 - зарегистрирован только для этого типа
     code = {404: "not_found", 405: "method_not_allowed"}.get(exc.status_code, "http_error")
-    return error_response(exc.status_code, code, str(exc.detail), headers=exc.headers)  # 405 keeps Allow
+    return error_response(exc.status_code, code, str(exc.detail), headers=exc.headers)  # 405 сохраняет Allow
 
 
 async def _on_unexpected_error(request: Request, exc: Exception) -> JSONResponse:

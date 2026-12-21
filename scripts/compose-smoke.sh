@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
-# Smoke test of the running compose stack as a browser sees it (go 6, AC-7): the UI and /api through nginx.
-# CI starts `docker compose up -d web` (web + search-api + elasticsearch + embedding-service; no crawler, no index),
-# so search answers 503 index_unavailable - which proves the request went nginx -> search-api -> Elasticsearch.
-# Usage: scripts/compose-smoke.sh [base_url]   (default http://localhost:8080)
+# Smoke-тест запущенного compose-стека глазами браузера (go 6, AC-7): UI и /api через nginx.
+# CI запускает `docker compose up -d --wait web embedding-service` (web + search-api + elasticsearch + embedding-service;
+# без crawler и без индекса), поэтому поиск отвечает 503 index_unavailable — это доказывает, что запрос прошёл
+# nginx -> search-api -> Elasticsearch; /api/ready также должен видеть embedding-service (модель загружена, gRPC SERVING).
+# Использование: scripts/compose-smoke.sh [base_url]   (по умолчанию http://localhost:8080)
 set -euo pipefail
 
 BASE="${1:-http://localhost:8080}"
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
 
-wait_for() {  # url, seconds
+wait_for() {  # url, секунды
   local url="$1" deadline=$((SECONDS + $2))
   until curl -fsS -o /dev/null "$url"; do
     (( SECONDS < deadline )) || fail "$url did not answer 200 in $2 s"
@@ -33,7 +34,7 @@ asset="$(grep -o '/assets/[^"]*\.js' <<<"$page" | head -n 1)"
 [[ "$(status_of "$BASE/some/deep/link?q=x")" == 200 ]] || fail "SPA fallback does not serve index.html"
 echo "ok   bundle $asset and SPA fallback"
 
-wait_for "$BASE/api/health" 120   # search-api starts after Elasticsearch is healthy
+wait_for "$BASE/api/health" 120   # search-api стартует после того, как Elasticsearch станет healthy
 [[ "$(curl -fsS "$BASE/api/health")" == '{"status":"ok"}' ]] || fail "/api/health body"
 echo "ok   /api/health through nginx (prefix /api stripped)"
 
@@ -45,6 +46,14 @@ echo "ok   /api/search -> search-api -> Elasticsearch (503 index_unavailable: no
 body="$(curl -s -w '\n%{http_code}' "$BASE/api/ready")"
 grep -q '"elasticsearch":"ok"' <<<"$body" || fail "/api/ready: Elasticsearch is not reachable from search-api: $body"
 echo "ok   /api/ready sees Elasticsearch"
+
+# Модель прогревается после старта контейнера: опрашиваем, пока search-api не увидит embedding-service в состоянии ok.
+deadline=$((SECONDS + 120))
+until grep -q '"embedding":"ok"' <<<"$(curl -s "$BASE/api/ready")"; do
+  (( SECONDS < deadline )) || fail "/api/ready: embedding-service is not ok in 120 s: $(curl -s "$BASE/api/ready")"
+  sleep 2
+done
+echo "ok   /api/ready sees the embedding-service (gRPC health SERVING)"
 
 [[ "$(status_of "$BASE/api/search?q=x&unknown=1")" == 422 ]] || fail "query string does not reach search-api intact"
 echo "ok   query string passes nginx unchanged (422 on an unknown parameter)"

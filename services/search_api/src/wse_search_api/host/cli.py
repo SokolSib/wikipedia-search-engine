@@ -1,9 +1,9 @@
-"""``python -m wse_search_api`` — runs the HTTP server (uvicorn, one process; long-lived container in compose).
+"""``python -m wse_search_api`` — запускает HTTP-сервер (uvicorn, один процесс; долгоживущий контейнер в compose).
 
-Exit codes: 0 — stopped by Ctrl+C (SIGINT) after a graceful shutdown (in-flight requests get
-``server.graceful_shutdown_s``); 1 — the start failed (Elasticsearch unreachable at warmup, port busy); 2 — configuration
-error. SIGTERM (``docker stop``) also shuts down gracefully, then uvicorn re-raises the signal, so the process ends with
-the conventional 143.
+Коды выхода: 0 — остановлен по Ctrl+C (SIGINT) после graceful shutdown (запросам в работе даётся
+``server.graceful_shutdown_s``); 1 — старт не удался (Elasticsearch недоступен на warmup, порт занят); 2 — ошибка
+конфигурации. SIGTERM (``docker stop``) тоже завершает работу штатно, затем uvicorn пробрасывает сигнал заново,
+так что процесс завершается с привычным кодом 143.
 """
 
 from __future__ import annotations
@@ -44,22 +44,22 @@ def main(argv: Sequence[str] | None = None) -> int:
         app,
         host=settings.server.host,
         port=settings.server.port,
-        log_config=None,  # keep our JSON logging (wse_common.logging); uvicorn loggers propagate to the root
-        access_log=False,  # every search is logged by the service with timings
+        log_config=None,  # сохраняем наше JSON-логирование (wse_common.logging); логгеры uvicorn уходят в root
+        access_log=False,  # каждый поиск логирует сам сервис, с таймингами
         timeout_graceful_shutdown=settings.server.graceful_shutdown_s,
         server_header=False,
     )
     server = uvicorn.Server(config)
     try:
         asyncio.run(server.serve())
-    except SystemExit as exc:  # uvicorn calls sys.exit(3) when the lifespan startup (warmup) fails
+    except SystemExit as exc:  # uvicorn вызывает sys.exit(3), когда падает старт lifespan (warmup)
         if exc.code in {0, None}:
             return 0
         _log.error("search-api did not start (see the errors above)")
         return 1
-    except KeyboardInterrupt:  # uvicorn re-raises the captured SIGINT after the graceful shutdown
+    except KeyboardInterrupt:  # uvicorn заново поднимает перехваченный SIGINT после graceful shutdown
         return 0
-    if not server.started:  # e.g. the port is busy: uvicorn logs it and returns
+    if not server.started:  # например, порт занят: uvicorn логирует это и возвращает управление
         _log.error("search-api did not start (see the errors above)")
         return 1
     return 0

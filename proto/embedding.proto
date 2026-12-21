@@ -1,7 +1,7 @@
-// Embedding service contract — exactly the one of the course assignment (HW "Embedding Service").
-// Generated Python code lives in libs/contracts/src/wse_contracts/embedding (decision D5):
-//   uv run poe proto        regenerate
-//   uv run poe proto-check  CI: the committed code matches this file
+// Контракт embedding-сервиса — ровно тот, что в задании курса (ДЗ "Embedding Service").
+// Сгенерированный Python-код лежит в libs/contracts/src/wse_contracts/embedding (решение D5):
+//   uv run poe proto        перегенерировать
+//   uv run poe proto-check  CI: закоммиченный код соответствует этому файлу
 syntax = "proto3";
 
 package embedding;

@@ -1,4 +1,4 @@
-"""Find migrations in ``versions/`` and check the conventions before anything touches the database."""
+"""Поиск миграций в ``versions/`` и проверка соглашений до любого обращения к БД."""
 
 from __future__ import annotations
 
@@ -11,11 +11,11 @@ DEFAULT_PACKAGE = "wse_pages_migrations.versions"
 
 
 def discover(package: str = DEFAULT_PACKAGE) -> list[Migration]:
-    """All migrations of ``package`` ordered by version.
+    """Все миграции ``package`` в порядке версий.
 
-    ``versions/`` is flat (go-0 decision D13): one module per migration, scripts in ``versions/scripts/``.
-    Errors are raised together: nested package, bad module name, module without a class of the same name,
-    module that fails to import, class not derived from ``Migration``, empty description, duplicate version, ``.sql`` without a class.
+    ``versions/`` плоский (решение go-0 D13): один модуль на миграцию, скрипты в ``versions/scripts/``.
+    Ошибки выбрасываются вместе: вложенный пакет, неверное имя модуля, модуль без одноимённого класса,
+    модуль, который не импортируется, класс не от ``Migration``, пустое описание, дубль версии, ``.sql`` без класса.
     """
     root = import_module(package)
     problems: list[str] = []
@@ -30,7 +30,7 @@ def discover(package: str = DEFAULT_PACKAGE) -> list[Migration]:
         else:
             try:
                 module = import_module(info.name)
-            except Exception as exc:  # noqa: BLE001 — report every broken module together with other problems
+            except Exception as exc:  # noqa: BLE001 — каждый сломанный модуль сообщаем вместе с другими проблемами
                 problems.append(f"{info.name}: cannot import: {type(exc).__name__}: {exc}")
                 continue
             cls = getattr(module, short, None)

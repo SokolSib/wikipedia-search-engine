@@ -1,4 +1,4 @@
-"""Domain -> DTO for ``/suggest`` (architecture.md §4, api)."""
+"""Domain -> DTO для ``/suggest`` (architecture.md §4, api)."""
 
 from __future__ import annotations
 

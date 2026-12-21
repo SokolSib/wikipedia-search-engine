@@ -1,5 +1,5 @@
-// Lint + the layer rule of the UI (architecture.md §3, decided in go 6 — D-go6-9):
-// components -> hooks -> api, domain; api and domain know no React; domain does not call the API.
+// Lint + правило слоёв UI (architecture.md §3, решено в go 6 — D-go6-9):
+// components -> hooks -> api, domain; api и domain не знают React; domain не вызывает API.
 import js from '@eslint/js';
 import reactHooks from 'eslint-plugin-react-hooks';
 import { defineConfig, globalIgnores } from 'eslint/config';

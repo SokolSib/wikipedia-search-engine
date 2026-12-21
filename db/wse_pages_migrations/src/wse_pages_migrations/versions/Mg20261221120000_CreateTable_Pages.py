@@ -1,4 +1,4 @@
-"""Table ``pages``: downloaded Wikipedia pages, the source of truth for the indexer (course HW "Web Crawler")."""
+"""Таблица ``pages``: скачанные страницы Википедии, источник истины для индексатора (ДЗ курса "Web Crawler")."""
 
 from __future__ import annotations
 

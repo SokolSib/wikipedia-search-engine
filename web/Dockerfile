@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
-# web: the React UI built once, served by nginx with /api proxied to search-api (D-go6-2 A). Port 8080, non-root.
-# Build context: repository root (needs config/web.yaml). docker compose build web
-# What goes into the context: web/Dockerfile.dockerignore (the root .dockerignore keeps web/ out of Python images).
+# web: React UI, собранный один раз и раздаваемый nginx; /api проксируется в search-api (D-go6-2 A). Порт 8080, не root.
+# Контекст сборки: корень репозитория (нужен config/web.yaml). docker compose build web
+# Что попадает в контекст: web/Dockerfile.dockerignore (корневой .dockerignore не пускает web/ в Python-образы).
 
 FROM node:26-alpine AS build
 WORKDIR /app/web
@@ -9,7 +9,7 @@ COPY web/package.json web/package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
 COPY config/web.yaml /app/config/web.yaml
 COPY web ./
-# WEB__<SECTION>__<KEY> build args are not wired: change config/web.yaml, or pass env to `npm run build` locally.
+# Build args WEB__<SECTION>__<KEY> не подключены: меняйте config/web.yaml или передайте env в `npm run build` локально.
 RUN npm run build
 
 FROM nginxinc/nginx-unprivileged:1.30-alpine

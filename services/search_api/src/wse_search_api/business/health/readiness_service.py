@@ -1,7 +1,7 @@
-"""``/ready``: Elasticsearch and the index (``/search``) plus embedding-service (``/semantic``, ``/hybrid``).
+"""``/ready``: Elasticsearch и индекс (``/search``) плюс embedding-service (``/semantic``, ``/hybrid``).
 
-Owner decision D-go5-5 B: search-api starts without waiting for embedding-service; until it answers ``/ready`` is 503
-and names it, ``/semantic`` and ``/hybrid`` answer 503, ``/search`` keeps working.
+Решение владельца D-go5-5 B: search-api стартует, не дожидаясь embedding-service; пока тот не отвечает, ``/ready``
+отдаёт 503 и называет его, ``/semantic`` и ``/hybrid`` отвечают 503, ``/search`` продолжает работать.
 """
 
 from __future__ import annotations
@@ -18,6 +18,6 @@ class WikiReadinessService:
         self._embedder = embedder
 
     async def readiness(self) -> Readiness:
-        # side by side: a probe waits for the slower check, not for the sum of both
+        # параллельно: проба ждёт самую медленную проверку, а не сумму обеих
         index, embedding = await asyncio.gather(self._index.readiness(), self._embedder.readiness())
         return Readiness(checks={**index.checks, "embedding": embedding})

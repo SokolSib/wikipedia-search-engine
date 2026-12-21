@@ -1,1 +1,1 @@
-"""Business logic: validation, the model call, checks of the result (architecture.md §4 business)."""
+"""Бизнес-логика: валидация, вызов модели, проверки результата (architecture.md §4 business)."""

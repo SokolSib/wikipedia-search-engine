@@ -1,1 +1,1 @@
-"""BFS crawl and the pure functions it is made of."""
+"""BFS-обход и чистые функции, из которых он состоит."""

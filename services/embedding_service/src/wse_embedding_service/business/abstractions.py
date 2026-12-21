@@ -1,4 +1,4 @@
-"""Protocols of the business services (the api layer depends on these, not on implementations)."""
+"""Протоколы бизнес-сервисов (слой api зависит от них, а не от реализаций)."""
 
 from __future__ import annotations
 
@@ -12,5 +12,5 @@ class TextEmbedder(Protocol):
     def dims(self) -> int: ...
 
     async def embed(self, text: str) -> Embedding:
-        """Raises ``InvalidTextError`` for empty or too long text, ``InferenceError`` when the model fails."""
+        """Бросает ``InvalidTextError`` на пустой или слишком длинный текст, ``InferenceError`` при сбое модели."""
         ...

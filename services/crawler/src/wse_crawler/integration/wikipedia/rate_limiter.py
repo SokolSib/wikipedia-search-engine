@@ -1,4 +1,4 @@
-"""Global request rate limit shared by all workers (``http.rate_limit_rps``): politeness towards Wikipedia."""
+"""Глобальный лимит частоты запросов, общий для всех воркеров (``http.rate_limit_rps``): вежливость к Википедии."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from collections.abc import Awaitable, Callable
 
 
 class RateLimiter:
-    """Request starts are spaced by ``1 / rps`` seconds, whatever the number of concurrent workers."""
+    """Старты запросов разнесены на ``1 / rps`` секунд, сколько бы ни было параллельных воркеров."""
 
     def __init__(
         self,
@@ -26,13 +26,12 @@ class RateLimiter:
         self._lock = asyncio.Lock()
 
     def defer(self, delay_s: float) -> None:
-        """Server asked to slow down (429 + Retry-After): no worker starts a request before ``now + delay_s``."""
+        """Сервер просит замедлиться (429 + Retry-After): ни один запрос не стартует раньше ``now + delay_s``."""
         self._next_start = max(self._next_start, self._clock() + delay_s)
 
     async def acquire(self) -> None:
-        async with self._lock:  # FIFO: waiting workers get their turn in order
-            now = self._clock()
-            delay = self._next_start - now
-            if delay > 0:
+        async with self._lock:  # FIFO: ждущие воркеры получают очередь по порядку
+            # Цикл: defer(), сделанный пока этот воркер спит, отодвигает _next_start дальше; досыпаем и этот остаток.
+            while (delay := self._next_start - self._clock()) > 0:
                 await self._sleep(delay)
-            self._next_start = max(now, self._next_start) + self._interval
+            self._next_start = max(self._clock(), self._next_start) + self._interval

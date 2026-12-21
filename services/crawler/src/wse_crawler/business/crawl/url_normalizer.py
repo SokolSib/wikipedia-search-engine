@@ -1,9 +1,10 @@
-"""One canonical form for every article URL, applied before deduplication (analysis D-go1-4).
+"""Одна каноническая форма для каждого URL статьи, применяется до дедупликации (анализ D-go1-4).
 
-``https://en.wikipedia.org/wiki/<Title>`` where ``<Title>`` is the MediaWiki form: spaces -> ``_``, repeated
-``_`` collapsed, first letter upper-case, percent-encoding like MediaWiki ``wfUrlencode`` (``;@$!*(),/~:`` stay
-literal). Fragments are dropped; a query string, another host or a non-article namespace means "not an article".
-The same function normalises links, the seed and ``<link rel="canonical">``, so all three compare equal.
+``https://en.wikipedia.org/wiki/<Title>``, где ``<Title>`` — в форме MediaWiki: пробелы -> ``_``, повторные
+``_`` схлопываются, первая буква заглавная, percent-encoding как в MediaWiki ``wfUrlencode`` (``;@$!*(),/~:``
+остаются как есть). Фрагменты отбрасываются; query string, другой хост или не-статейный namespace означают
+"не статья". Одна и та же функция нормализует ссылки, seed и ``<link rel="canonical">``, так что все три
+сравниваются как равные.
 """
 
 from __future__ import annotations
@@ -23,11 +24,11 @@ class UrlNormalizer:
         self._excluded = {_namespace_key(ns) for ns in excluded_namespaces}
 
     def normalize(self, href: str, base_url: str | None = None) -> str | None:
-        """Canonical article URL for ``href`` (relative to ``base_url``), or ``None`` if it is not an article."""
+        """Канонический URL статьи для ``href`` (относительно ``base_url``) или ``None``, если это не статья."""
         try:
             absolute = urljoin(base_url, href.strip()) if base_url else href.strip()
             parts = urlsplit(absolute)
-        except ValueError:  # malformed (e.g. bad IPv6 literal) -> not an article
+        except ValueError:  # некорректный (напр. битый IPv6-литерал) -> не статья
             return None
         if parts.scheme not in {"http", "https"} or (parts.hostname or "") != self._host or parts.query:
             return None
@@ -43,7 +44,7 @@ class UrlNormalizer:
         if not colon:
             return False
         key = _namespace_key(namespace)
-        # "Talk" and every "<Namespace> talk" are discussion pages, not articles.
+        # "Talk" и любой "<Namespace> talk" — страницы обсуждения, а не статьи.
         return key in self._excluded or key == "talk" or key.endswith(" talk")
 
 

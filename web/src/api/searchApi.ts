@@ -1,4 +1,4 @@
-// search-api behind /api (nginx in docker compose, the Vite proxy in dev; D-go6-2 A): the UI never calls Elasticsearch.
+// search-api за /api (nginx в docker compose, прокси Vite в dev; D-go6-2 A): UI никогда не обращается к Elasticsearch.
 import type { RankedResponseDto, ReadyResponseDto, SearchResponseDto, SuggestResponseDto } from './dto';
 import { getJson, withParams } from './http';
 
@@ -25,7 +25,7 @@ export function suggest(q: string, size: number, options: CallOptions): Promise<
   return getJson(withParams(`${API_PREFIX}/suggest`, { q, size }), options);
 }
 
-/** /ready answers 503 with the same body while something is not ready: that is data, not a failure. */
+/** /ready отвечает 503 с тем же телом, пока что-то не готово: это данные, а не сбой. */
 export function ready(options: CallOptions): Promise<ReadyResponseDto> {
   return getJson(`${API_PREFIX}/ready`, { ...options, acceptStatuses: [503] });
 }

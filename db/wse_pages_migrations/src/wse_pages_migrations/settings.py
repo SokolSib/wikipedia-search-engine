@@ -1,4 +1,4 @@
-"""Settings schema of the migrations application: ``config/common.yaml`` + ``config/migrations.yaml``."""
+"""Схема настроек приложения миграций: ``config/common.yaml`` + ``config/migrations.yaml``."""
 
 from __future__ import annotations
 

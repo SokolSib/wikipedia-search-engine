@@ -1,4 +1,4 @@
-"""``/semantic`` and ``/hybrid`` business services on fakes: validation before any call, the query vector, kNN and RRF."""
+"""Бизнес-сервисы ``/semantic`` и ``/hybrid`` на fakes: валидация до любого вызова, вектор запроса, kNN и RRF."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from wse_search_api.domain.errors import (
     SearchUnavailableError,
 )
 from wse_search_api.domain.query import HybridParams
-from wse_search_api.domain.result import SearchPage
+from wse_search_api.domain.result import SearchHit, SearchPage
 
 
 def page(*titles: str) -> SearchPage:
@@ -88,11 +88,11 @@ async def test_hybrid_fuses_bm25_and_knn_windows() -> None:
 
     result = await hybrid_service(index).hybrid("elasticsearch", k=3)
 
-    # Lucene 1/63 + 1/61; Elasticsearch 1/61; Kibana and Search engine 1/62 each: equal best rank -> by url
+    # Lucene 1/63 + 1/61; Elasticsearch 1/61; Kibana и Search engine по 1/62: равный лучший ранг -> по url
     assert [item.title for item in result.hits] == ["Lucene", "Elasticsearch", "Kibana"]
     assert result.hits[0].score == pytest.approx(1 / 63 + 1 / 61)
     lexical, knn = sorted(index.bodies, key=lambda body: "knn" in body)
-    assert (lexical["from"], lexical["size"]) == (0, 50)  # the window, not k
+    assert (lexical["from"], lexical["size"]) == (0, 50)  # window, а не k
     assert lexical["query"]["multi_match"]["fields"] == ["title^3", "body^1"]
     assert (knn["knn"]["k"], knn["size"], knn["knn"]["num_candidates"]) == (50, 50, 500)
 
@@ -135,7 +135,7 @@ async def test_hybrid_rejects_unknown_overrides() -> None:
 
 
 async def test_a_branch_of_weight_0_is_not_run() -> None:
-    # knn off: embedding-service down does not matter, nothing is embedded
+    # knn выключен: лежащий embedding-service не важен, ничего не векторизуется
     index = FakeSearchIndex(page=page("Elasticsearch", "Kibana"))
     embedder = FakeEmbedder(error=EmbeddingUnavailableError("down"))
     result = await hybrid_service(index, embedder, hybrid=HybridParams(knn_weight=0.0)).hybrid("x", k=2)
@@ -143,7 +143,7 @@ async def test_a_branch_of_weight_0_is_not_run() -> None:
     assert embedder.texts == []
     assert ["knn" in body for body in index.bodies] == [False]
 
-    # bm25 off: only the kNN search is sent
+    # bm25 выключен: отправляется только kNN-поиск
     index = FakeSearchIndex(knn_page=page("Lucene"))
     result = await hybrid_service(index, hybrid=HybridParams(bm25_weight=0.0)).hybrid("x", k=2)
     assert [item.title for item in result.hits] == ["Lucene"]
@@ -157,3 +157,37 @@ async def test_a_branch_of_weight_0_is_not_run() -> None:
 async def test_override_values_are_exact_and_finite(overrides: dict[str, object]) -> None:
     with pytest.raises(InvalidQueryError, match="invalid value"):
         await hybrid_service(debug=True).hybrid("x", k=5, overrides=overrides)
+
+
+def _tied(*urls: str) -> SearchPage:
+    return SearchPage(hits=tuple(SearchHit(title=url, url=url, score=0.9) for url in urls), total=len(urls), took_ms=1)
+
+
+async def test_semantic_breaks_equal_scores_by_url() -> None:
+    index = FakeSearchIndex(page=SearchPage(hits=(*_tied("c", "a").hits, hit("Top", 0.95)), total=3, took_ms=1))
+
+    result = await semantic_service(index).semantic("x", k=3)
+
+    assert [item.url for item in result.hits] == ["https://en.wikipedia.org/wiki/Top", "a", "c"]
+
+
+async def test_hybrid_ranks_knn_hits_in_the_order_of_semantic() -> None:
+    # Elasticsearch возвращает равенство как c, a; RRF должен поставить a первым, как показывает /semantic
+    index = FakeSearchIndex(knn_page=_tied("c", "a"))
+
+    result = await hybrid_service(index, hybrid=HybridParams(bm25_weight=0.0)).hybrid("x", k=2)
+
+    assert [item.url for item in result.hits] == ["a", "c"]
+    assert result.hits[0].score > result.hits[1].score  # ранги 1 и 2, а не равенство, разрешённое RRF
+
+
+async def test_hybrid_does_not_bound_the_overrides_of_a_branch_that_is_off() -> None:
+    index = FakeSearchIndex(page=page("Elasticsearch"))
+
+    result = await hybrid_service(index, debug=True).hybrid(
+        "x", k=5, overrides={"knn_weight": 0.0, "num_candidates": 20}
+    )
+
+    assert [item.title for item in result.hits] == ["Elasticsearch"]
+    with pytest.raises(InvalidQueryError, match="invalid value"):  # типы всё равно проверяются
+        await hybrid_service(debug=True).hybrid("x", k=5, overrides={"knn_weight": 0.0, "num_candidates": 15.9})

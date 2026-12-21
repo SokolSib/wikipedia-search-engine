@@ -1,9 +1,10 @@
-"""Composition root: the only place that knows the implementations and wires them (architecture.md §4, host).
+"""Composition root: единственное место, которое знает реализации и связывает их (architecture.md §4, host).
 
-Lifetime: one PostgreSQL pool, one Elasticsearch client and one gRPC channel to embedding-service per run, all closed
-when the context exits.
-Warmup: PostgreSQL and Elasticsearch must answer, embedding-service must become ready within
-``embedding.ready_timeout_s`` and return vectors of ``vectors.dims`` (= the mapping) before anything is read or created.
+Время жизни: один пул PostgreSQL, один клиент Elasticsearch и один gRPC-канал к embedding-service на прогон, все
+закрываются при выходе из контекста.
+Прогрев: PostgreSQL и Elasticsearch должны ответить, embedding-service должен стать готов за
+``embedding.ready_timeout_s`` и возвращать векторы размера ``vectors.dims`` (= mapping) до того, как что-либо будет
+прочитано или создано.
 """
 
 from __future__ import annotations
@@ -79,12 +80,12 @@ def indexer_options(settings: IndexerSettings) -> IndexerOptions:
 @asynccontextmanager
 async def build_container(settings: IndexerSettings) -> AsyncIterator[Container]:
     async with AsyncExitStack() as stack:
-        executor = await DbExecutor.open(settings.postgres, application_name=APPLICATION_NAME)  # warmup: PG
+        executor = await DbExecutor.open(settings.postgres, application_name=APPLICATION_NAME)  # прогрев: PG
         stack.push_async_callback(executor.close)
         client = AsyncElasticsearch(
             settings.elasticsearch.url,
             request_timeout=settings.elasticsearch.request_timeout_s,
-            max_retries=0,  # no transport retries between services (architecture.md §4 integration); bulk 429 only
+            max_retries=0,  # без транспортных retry между сервисами (architecture.md §4 integration); только bulk 429
         )
         stack.push_async_callback(client.close)
         search_index = EsSearchIndex(
@@ -98,7 +99,7 @@ async def build_container(settings: IndexerSettings) -> AsyncIterator[Container]
                 request_timeout_s=settings.bulk.request_timeout_s,
             ),
         )
-        version = await search_index.ping()  # warmup: ES
+        version = await search_index.ping()  # прогрев: ES
         _log.info("elasticsearch reachable", extra={"version": version})
         embedder = await _embedding_client(settings, stack)
         indexer = WikiIndexerService(
@@ -116,7 +117,7 @@ async def _embedding_client(settings: IndexerSettings, stack: AsyncExitStack) ->
     channel = open_channel(embedding.address, max_message_mb=embedding.max_message_mb)
     stack.push_async_callback(channel.close)
     client = GrpcEmbeddingClient(channel, address=embedding.address, timeout_s=embedding.timeout_s)
-    await client.wait_ready(embedding.ready_timeout_s)  # warmup: embedding-service (compose starts it in parallel)
+    await client.wait_ready(embedding.ready_timeout_s)  # прогрев: embedding-service (compose запускает его параллельно)
     dims = len(await client.embed(DIMENSION_PROBE))
     if dims != settings.vectors.dims:
         raise EmbeddingError(f"embedding-service returns {dims} dimensions, vectors.dims is {settings.vectors.dims}")

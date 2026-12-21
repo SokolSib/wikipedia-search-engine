@@ -1,9 +1,9 @@
-"""``EmbeddingClient`` of the indexer: the shared client of ``wse_contracts.embedding.client`` (D-go5-4 B) with its
-errors translated into the indexer's domain errors, so ``business`` never sees gRPC.
+"""``EmbeddingClient`` индексатора: общий клиент из ``wse_contracts.embedding.client`` (D-go5-4 B), чьи ошибки
+переведены в доменные ошибки индексатора, поэтому ``business`` никогда не видит gRPC.
 
-The channel is created once in ``host`` (``open_channel``). Every call has a deadline (``embedding.timeout_s``); there
-are no retries between services (architecture.md §4 integration): a failed call fails the run, and a rerun is
-idempotent.
+Канал создаётся один раз в ``host`` (``open_channel``). У каждого вызова есть deadline (``embedding.timeout_s``);
+retry между сервисами нет (architecture.md §4 integration): упавший вызов валит прогон, а повторный запуск
+идемпотентен.
 """
 
 from __future__ import annotations
@@ -33,7 +33,7 @@ class GrpcEmbeddingClient:
     async def embed(self, text: str) -> Sequence[float]:
         try:
             return await self._client.embed(text)
-        except EmbeddingServiceUnavailableError as exc:  # unreachable, overloaded, deadline exceeded
+        except EmbeddingServiceUnavailableError as exc:  # недоступен, перегружен, deadline истёк
             raise EmbeddingUnavailableError(str(exc)) from exc
-        except EmbeddingServiceRejectedError as exc:  # the service answered with an error
+        except EmbeddingServiceRejectedError as exc:  # сервис ответил ошибкой
             raise EmbeddingError(str(exc)) from exc

@@ -1,1 +1,1 @@
-"""Migrations: one module ``MgYYYYMMDDhhmmss_Action_Object`` per migration, flat (decision D13); SQL in ``scripts/``."""
+"""Миграции: один модуль ``MgYYYYMMDDhhmmss_Action_Object`` на миграцию, плоско (решение D13); SQL в ``scripts/``."""

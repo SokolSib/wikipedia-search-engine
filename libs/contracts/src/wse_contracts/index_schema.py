@@ -1,11 +1,12 @@
-"""Index ``wiki_pages``: the contract between indexer (writes) and search-api (reads).
+"""Индекс ``wiki_pages``: контракт между indexer (пишет) и search-api (читает).
 
-Fields are exactly the ones of the assignment: ``id: long``, ``url: keyword``, ``title: text``, ``body: text`` and
-``embedding: dense_vector`` (384, ``index: true``, ``cosine``; HW Embedding Service). HTML is never stored in Elasticsearch (course constraint 3); ``dynamic: strict``
-makes an unknown field fail the bulk request instead of being mapped silently.
+Поля ровно из задания: ``id: long``, ``url: keyword``, ``title: text``, ``body: text`` и
+``embedding: dense_vector`` (384, ``index: true``, ``cosine``; ДЗ Embedding Service). HTML никогда не хранится в
+Elasticsearch (ограничение курса 3); ``dynamic: strict`` заставляет неизвестное поле ронять bulk-запрос, а не
+молча попадать в mapping.
 
-``ALIAS`` is what clients query; physical indices are ``<alias>_v<N>`` and the indexer switches the alias atomically
-(go-2 decision D-go2-1 B). No runtime dependencies: the body is a plain ``dict`` for any Elasticsearch client.
+``ALIAS`` — то, к чему обращаются клиенты; физические индексы — ``<alias>_v<N>``, indexer переключает alias атомарно
+(решение go-2 D-go2-1 B). Runtime-зависимостей нет: тело — обычный ``dict`` для любого клиента Elasticsearch.
 """
 
 from __future__ import annotations
@@ -16,16 +17,16 @@ from enum import StrEnum
 from typing import Any
 
 ALIAS = "wiki_pages"
-SCHEMA_VERSION = 2  # 1: go 2 (text fields); 2: go 4 (+ embedding)
+SCHEMA_VERSION = 2  # 1: go 2 (текстовые поля); 2: go 4 (+ embedding)
 FIELDS = ("id", "url", "title", "body", "embedding")
-EMBEDDING_DIMS = 384  # all-MiniLM-L6-v2 (assignment)
+EMBEDDING_DIMS = 384  # all-MiniLM-L6-v2 (задание)
 HNSW_TYPES = frozenset({"hnsw", "int8_hnsw", "int4_hnsw", "bbq_hnsw"})
-TEXT_ANALYZER = "wse_text"  # custom analyzer, declared only when the built-in one is not enough
+TEXT_ANALYZER = "wse_text"  # кастомный analyzer, объявляется, только когда встроенного недостаточно
 
 
 class VectorIndexType(StrEnum):
-    """``dense_vector.index_options.type``. Elasticsearch 9.6 quantizes by default (``bbq_hnsw`` for dims >= 384), so the
-    type is always written explicitly; ``hnsw`` (float, no quantization) is the owner decision of go 4 (D-go4-4 A)."""
+    """``dense_vector.index_options.type``. Elasticsearch 9.6 по умолчанию квантует (``bbq_hnsw`` для dims >= 384),
+    поэтому тип всегда пишется явно; ``hnsw`` (float, без квантования) — решение владельца go 4 (D-go4-4 A)."""
 
     HNSW = "hnsw"
     INT8_HNSW = "int8_hnsw"
@@ -35,14 +36,14 @@ class VectorIndexType(StrEnum):
 
 
 class Analyzer(StrEnum):
-    STANDARD = "standard"  # owner decision go 2 (D-go2-2 A): the mapping of the assignment, no stemming
-    ENGLISH = "english"  # stemming + stop words, candidate for the go 3 eval
+    STANDARD = "standard"  # решение владельца go 2 (D-go2-2 A): mapping из задания, без стемминга
+    ENGLISH = "english"  # стемминг + стоп-слова, кандидат для eval в go 3
 
 
 @dataclass(frozen=True, slots=True)
 class IndexOptions:
     analyzer: Analyzer = Analyzer.STANDARD
-    synonyms: tuple[str, ...] = ()  # Solr format: "ES, Elasticsearch"
+    synonyms: tuple[str, ...] = ()  # формат Solr: "ES, Elasticsearch"
     bm25_k1: float = 1.2
     bm25_b: float = 0.75
     title_bm25_b: float = 0.75
@@ -51,7 +52,7 @@ class IndexOptions:
     refresh_interval: str = "1s"
     embedding_dims: int = EMBEDDING_DIMS
     vector_index_type: VectorIndexType = VectorIndexType.HNSW
-    hnsw_m: int = 16  # Elasticsearch defaults
+    hnsw_m: int = 16  # значения по умолчанию Elasticsearch
     hnsw_ef_construction: int = 100
     meta: dict[str, Any] = field(default_factory=dict)
 
@@ -61,14 +62,14 @@ def version_name(alias: str, version: int) -> str:
 
 
 def parse_version(alias: str, index: str) -> int | None:
-    """``wiki_pages_v12`` -> 12; ``None`` for anything that is not a version of this alias."""
+    """``wiki_pages_v12`` -> 12; ``None`` для всего, что не является версией этого alias."""
     match = re.fullmatch(rf"{re.escape(alias)}_v([1-9][0-9]*)", index)
     return int(match.group(1)) if match else None
 
 
 def build_index_body(options: IndexOptions) -> dict[str, Any]:
-    """Settings + mappings for ``indices.create``. The plain ``standard`` analyzer with no synonyms declares nothing:
-    ``title`` and ``body`` are ``text`` exactly as in the assignment."""
+    """Settings + mappings для ``indices.create``. Простой analyzer ``standard`` без синонимов ничего не объявляет:
+    ``title`` и ``body`` — ``text`` ровно как в задании."""
     analysis = _analysis(options)
     analyzer = TEXT_ANALYZER if analysis else Analyzer.STANDARD.value
     settings: dict[str, Any] = {
@@ -99,8 +100,8 @@ def build_index_body(options: IndexOptions) -> dict[str, Any]:
 
 
 def _embedding(options: IndexOptions) -> dict[str, Any]:
-    """The mapping of the assignment plus explicit ``index_options``; vectors are L2-normalized by the embedding
-    service, ``cosine`` is kept as the assignment says."""
+    """Mapping из задания плюс явные ``index_options``; векторы L2-нормализует embedding-сервис,
+    ``cosine`` оставлен, как сказано в задании."""
     index_options: dict[str, Any] = {"type": options.vector_index_type.value}
     if options.vector_index_type.value in HNSW_TYPES:
         index_options |= {"m": options.hnsw_m, "ef_construction": options.hnsw_ef_construction}

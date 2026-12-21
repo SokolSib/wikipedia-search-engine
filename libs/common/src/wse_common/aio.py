@@ -1,4 +1,4 @@
-"""asyncio entry point that works with psycopg on Windows (ProactorEventLoop is not supported there)."""
+"""Точка входа asyncio, работающая с psycopg на Windows (ProactorEventLoop там не поддерживается)."""
 
 from __future__ import annotations
 

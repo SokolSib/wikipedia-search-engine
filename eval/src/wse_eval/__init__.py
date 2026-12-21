@@ -1,1 +1,1 @@
-"""Search quality evaluation against a running search-api (RULES §7.2): golden set -> metrics -> tuning log."""
+"""Оценка качества поиска на запущенном search-api (RULES §7.2): golden set -> метрики -> журнал тюнинга."""

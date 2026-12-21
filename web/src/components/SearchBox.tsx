@@ -1,8 +1,9 @@
-// The search field with suggestions (D-go6-15 A): "did you mean", articles by title, "search in mode" × 3.
-// ARIA combobox pattern: focus stays in the input, ↑ ↓ move the active option, Enter takes it, Esc closes the list.
+// Поле поиска с подсказками (D-go6-15 A): «возможно, вы имели в виду», статьи по заголовку, «искать в режиме» × 3.
+// Паттерн ARIA combobox: фокус остаётся в input, ↑ ↓ двигают активную опцию, Enter выбирает её, Esc закрывает список.
 import { IconSearch, IconX } from '@tabler/icons-react';
 import { useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { config } from '../config';
+import { safeArticleUrl } from '../domain/articles';
 import { SEARCH_MODES, type SearchMode } from '../domain/modes';
 import { normalizeQuery } from '../domain/query';
 import { useSuggest } from '../hooks/useSuggest';
@@ -13,7 +14,7 @@ import { Suggestions, type SuggestItem } from './Suggestions';
 interface Props {
   value: string;
   onChange: (value: string) => void;
-  /** Search `q`; `mode` set when the user picked "search in mode". */
+  /** Искать `q`; `mode` задан, когда пользователь выбрал «искать в режиме». */
   onSearch: (q: string, mode?: SearchMode) => void;
 }
 
@@ -25,7 +26,7 @@ export function SearchBox({ value, onChange, onSearch }: Props) {
   const suggestion = useSuggest(value, open);
   const q = normalizeQuery(value, config.search.max_query_len);
 
-  // A new answer reorders the list: the highlighted index would point at another option.
+  // Новый ответ переупорядочивает список: подсвеченный индекс указывал бы на другую опцию.
   const [answer, setAnswer] = useState(suggestion.data);
   if (answer !== suggestion.data) {
     setAnswer(suggestion.data);
@@ -33,7 +34,7 @@ export function SearchBox({ value, onChange, onSearch }: Props) {
   }
 
   const items: SuggestItem[] = [];
-  // The fix replaces the whole query: offer it only for exactly what is typed now, not for an older answer.
+  // Исправление заменяет весь запрос: предлагаем его только для того, что набрано сейчас, а не для старого ответа.
   if (suggestion.data?.did_you_mean && suggestion.fresh && suggestion.q === q) {
     items.push({ kind: 'fix', text: suggestion.data.did_you_mean });
   }
@@ -51,7 +52,8 @@ export function SearchBox({ value, onChange, onSearch }: Props) {
   const take = (item: SuggestItem) => {
     close();
     if (item.kind === 'article') {
-      if (/^https?:\/\//iu.test(item.url)) window.open(item.url, '_blank', 'noopener,noreferrer');
+      const href = safeArticleUrl(item.url);
+      if (href) window.open(href, '_blank', 'noopener,noreferrer');
     } else if (item.kind === 'fix') {
       onChange(item.text);
       onSearch(item.text);
@@ -79,7 +81,7 @@ export function SearchBox({ value, onChange, onSearch }: Props) {
       }
       if (!items.length) return;
       const step = event.key === 'ArrowDown' ? 1 : -1;
-      // -1 is the input itself: ↓ from the last option and ↑ from the first come back to what was typed
+      // -1 — это сам input: ↓ с последней опции и ↑ с первой возвращают к набранному
       setActive((current) => {
         const next = current + step;
         if (next >= items.length) return -1;

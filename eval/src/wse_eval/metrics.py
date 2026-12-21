@@ -1,8 +1,8 @@
-"""Ranking metrics of one query (pure functions). Documents are ids (here: the article slug of the URL).
+"""Метрики ранжирования одного запроса (чистые функции). Документы — это id (здесь: slug статьи из URL).
 
-``judgments`` maps a document to a grade: 2 — about the subject of the query, 1 — partly relevant, 0 / absent — not
-relevant (``eval/README.md``). A document counts as relevant for MRR / Recall / Precision when its grade is >= 1;
-nDCG uses the grades with the exponential gain ``2^grade - 1``.
+``judgments`` сопоставляет документу оценку: 2 — о предмете запроса, 1 — частично релевантен, 0 / нет оценки —
+нерелевантен (``eval/README.md``). Для MRR / Recall / Precision документ считается релевантным при оценке >= 1;
+nDCG использует оценки с экспоненциальным gain ``2^grade - 1``.
 """
 
 from __future__ import annotations
@@ -68,10 +68,10 @@ def mean(values: Sequence[QueryMetrics]) -> QueryMetrics:
 
 
 def percentile(samples: Sequence[float], p: float) -> float:
-    """Nearest-rank percentile (P99 of 125 samples = the 124th smallest)."""
+    """Перцентиль методом nearest-rank (P99 из 125 замеров = 124-й по возрастанию)."""
     if not samples:
         raise ValueError("no samples")
-    if not 0 < p <= 100:  # noqa: PLR2004 - percent range
+    if not 0 < p <= 100:  # noqa: PLR2004 - диапазон процентов
         raise ValueError("p must be in (0, 100]")
     ordered = sorted(samples)
     return ordered[max(0, math.ceil(p / 100 * len(ordered)) - 1)]

@@ -1,4 +1,4 @@
-// The search lives in the address: ?q=…&mode=…&page=… — links are shareable and Back works.
+// Поиск живёт в адресе: ?q=…&mode=…&page=… — ссылками можно делиться, и Back работает.
 import { isViewMode, type ViewMode } from './modes';
 
 export interface SearchState {

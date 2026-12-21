@@ -1,12 +1,12 @@
-"""Builds the Elasticsearch ``_search`` body: a pure function, unit-tested without Elasticsearch (lesson 4).
+"""Строит тело ``_search`` для Elasticsearch: чистая функция, покрыта unit-тестами без Elasticsearch (урок 4).
 
-With ``Bm25Params()`` (dataclass defaults) the query is exactly the one of the assignment; the shipped config adds
+С ``Bm25Params()`` (умолчания dataclass) запрос ровно такой, как в задании; поставляемый конфиг добавляет
 ``minimum_should_match: 75%`` (D33)::
 
     {"multi_match": {"query": "...", "fields": ["title^3", "body^1"], "type": "best_fields"}}
 
-Other ``multi_match`` options are added only when they differ from the Elasticsearch defaults. ``phrase_boost > 0``
-wraps it in ``bool`` with a ``match_phrase`` on the title as an optional ``should`` clause.
+Прочие опции ``multi_match`` добавляются, только если отличаются от умолчаний Elasticsearch. ``phrase_boost > 0``
+оборачивает его в ``bool`` с ``match_phrase`` по заголовку как необязательным условием ``should``.
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ TITLE_FIELD = "title"
 BODY_FIELD = "body"
 ID_FIELD = "id"
 URL_FIELD = "url"
-SOURCE_FIELDS = (TITLE_FIELD, URL_FIELD)  # body is never returned: not needed, and it is the heavy field
+SOURCE_FIELDS = (TITLE_FIELD, URL_FIELD)  # body никогда не возвращается: не нужен, и это тяжёлое поле
 
 
 def build_search_body(query: SearchQuery, *, timeout_ms: int) -> dict[str, Any]:
@@ -29,7 +29,7 @@ def build_search_body(query: SearchQuery, *, timeout_ms: int) -> dict[str, Any]:
         "from": query.offset,
         "size": query.size,
         "timeout": f"{timeout_ms}ms",
-        # Equal scores are frequent (three hits of 8.61 on a 4-word query): the id makes pages stable.
+        # Равные score часты (три хита по 8.61 на запросе из 4 слов): id делает страницы стабильными.
         "sort": [{"_score": {"order": "desc"}}, {ID_FIELD: {"order": "asc"}}],
         "track_scores": True,
         "_source": list(SOURCE_FIELDS),
@@ -45,7 +45,7 @@ def build_query(text: str, params: Bm25Params) -> dict[str, Any]:
         "fields": [_boosted(TITLE_FIELD, params.title_boost), _boosted(BODY_FIELD, params.body_boost)],
         "type": params.type.value,
     }
-    if params.tie_breaker and params.type is not MultiMatchType.MOST_FIELDS:  # most_fields sums, no tie breaker
+    if params.tie_breaker and params.type is not MultiMatchType.MOST_FIELDS:  # most_fields суммирует: без tie breaker
         multi_match["tie_breaker"] = params.tie_breaker
     if params.operator is not Operator.OR:
         multi_match["operator"] = params.operator.value
@@ -61,7 +61,7 @@ def build_query(text: str, params: Bm25Params) -> dict[str, Any]:
 
 
 def _fuzziness_applies(text: str, params: Bm25Params) -> bool:
-    # cross_fields does not support fuzziness in Elasticsearch: the request would fail.
+    # cross_fields в Elasticsearch не поддерживает fuzziness: запрос бы упал.
     return params.type is not MultiMatchType.CROSS_FIELDS and count_terms(text) <= params.fuzziness_max_terms
 
 

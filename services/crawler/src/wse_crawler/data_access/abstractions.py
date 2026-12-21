@@ -1,4 +1,4 @@
-"""DAO of table ``pages``. The DAO never commits: transactions belong to the business layer (architecture.md §4)."""
+"""DAO таблицы ``pages``. DAO никогда не делает commit: транзакции принадлежат бизнес-слою (architecture.md §4)."""
 
 from __future__ import annotations
 
@@ -9,15 +9,15 @@ from wse_crawler.domain.page import Page
 
 class PageDao(Protocol):
     async def list_urls(self) -> set[str]:
-        """Every stored (canonical) URL — the visited set of a resumed crawl."""
+        """Все сохранённые (канонические) URL — множество посещённых для возобновлённого обхода."""
         ...
 
     async def get_html(self, url: str) -> str | None:
-        """Stored HTML of a page: links of known pages are taken from PostgreSQL, never downloaded again."""
+        """Сохранённый HTML страницы: ссылки известных страниц берутся из PostgreSQL, повторно не скачиваются."""
         ...
 
     async def insert(self, page: Page) -> bool:
-        """``INSERT … ON CONFLICT (url) DO NOTHING``; ``False`` if the URL is already stored."""
+        """``INSERT … ON CONFLICT (url) DO NOTHING``; ``False``, если URL уже сохранён."""
         ...
 
     async def count(self) -> int: ...

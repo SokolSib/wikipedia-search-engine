@@ -1,4 +1,4 @@
-"""gRPC contract of the assignment: ``embedding.EmbeddingService/Embed(EmbedRequest{text}) -> EmbedResponse{vector}``."""
+"""gRPC-контракт задания: ``embedding.EmbeddingService/Embed(EmbedRequest{text}) -> EmbedResponse{vector}``."""
 
 from __future__ import annotations
 

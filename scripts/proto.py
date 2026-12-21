@@ -1,10 +1,11 @@
-"""Generate (or check) the Python code of ``proto/embedding.proto`` in ``libs/contracts`` (decision D5).
+"""Генерирует (или проверяет) Python-код ``proto/embedding.proto`` в ``libs/contracts`` (решение D5).
 
-    uv run poe proto         # regenerate
-    uv run poe proto-check   # exit 1 if the committed code differs from what the .proto generates
+    uv run poe proto         # перегенерировать
+    uv run poe proto-check   # выход 1, если закоммиченный код отличается от того, что генерирует .proto
 
-The include path maps ``proto/`` to the package ``wse_contracts/embedding`` so the generated ``*_pb2_grpc.py`` imports
-``wse_contracts.embedding.embedding_pb2`` (absolute, inside the package) instead of a top-level ``embedding_pb2``.
+Include path отображает ``proto/`` на пакет ``wse_contracts/embedding``, чтобы сгенерированный ``*_pb2_grpc.py``
+импортировал ``wse_contracts.embedding.embedding_pb2`` (абсолютно, внутри пакета), а не ``embedding_pb2`` верхнего
+уровня.
 """
 
 from __future__ import annotations

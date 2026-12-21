@@ -1,5 +1,5 @@
-"""Shared ``EmbeddingServiceClient`` against an in-process fake embedding-service: the contract, the error classes,
-deadlines without retries, readiness (D-go5-4 B)."""
+"""Общий ``EmbeddingServiceClient`` против фейкового embedding-service в процессе: контракт, классы ошибок,
+deadline без retry, готовность (D-go5-4 B)."""
 
 from __future__ import annotations
 
@@ -49,7 +49,7 @@ async def test_embed_sends_the_text_and_returns_the_vector(
         (
             grpc.StatusCode.RESOURCE_EXHAUSTED,
             EmbeddingServiceUnavailableError,
-        ),  # server.max_concurrent_rpcs: overloaded
+        ),  # server.max_concurrent_rpcs: перегрузка
         (grpc.StatusCode.INVALID_ARGUMENT, EmbeddingServiceRejectedError),
         (grpc.StatusCode.INTERNAL, EmbeddingServiceRejectedError),
     ],
@@ -74,7 +74,7 @@ async def test_a_slow_answer_hits_the_deadline_without_retries(
 
     with pytest.raises(EmbeddingServiceTimeoutError, match="DEADLINE_EXCEEDED"):
         await client.embed("text")
-    assert len(behaviour.texts) == 1  # no retry between services
+    assert len(behaviour.texts) == 1  # без retry между сервисами
     assert issubclass(EmbeddingServiceTimeoutError, EmbeddingServiceUnavailableError)
 
 
@@ -84,12 +84,12 @@ async def test_nobody_listening_is_unavailable() -> None:
 
         with pytest.raises(EmbeddingServiceUnavailableError, match=r"not ready after 0\.3 s"):
             await client.wait_ready(0.3)
-        with pytest.raises(EmbeddingServiceUnavailableError):  # UNAVAILABLE, or the deadline while connecting (Windows)
+        with pytest.raises(EmbeddingServiceUnavailableError):  # UNAVAILABLE или deadline при подключении (Windows)
             await client.embed("text")
 
 
 async def test_a_closed_channel_is_unavailable_not_a_crash() -> None:
-    # a /semantic request still running while search-api shuts down must not become a 500
+    # запрос /semantic, ещё идущий во время остановки search-api, не должен превратиться в 500
     async with open_channel("127.0.0.1:1", max_message_mb=4) as channel:
         client = EmbeddingServiceClient(channel, address="127.0.0.1:1", timeout_s=0.5)
     with pytest.raises(EmbeddingServiceUnavailableError, match="closed"):

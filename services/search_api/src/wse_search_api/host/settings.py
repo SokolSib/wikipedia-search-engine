@@ -1,7 +1,9 @@
-"""Settings schema of search-api: ``config/common.yaml`` + ``config/search-api.yaml`` + env ``SEARCH_API__<SECTION>__<KEY>``.
+"""Схема настроек search-api: ``config/common.yaml`` + ``config/search-api.yaml`` + env
+``SEARCH_API__<SECTION>__<KEY>``.
 
-Every key, its default, range and when it applies: ``docs/tuning.md`` (section Search API). All of them apply on
-restart: no cache and no live reload (owner decision D-go3-7 A); tuning experiments use debug overrides per request.
+Каждый ключ, его умолчание, диапазон и когда он применяется — ``docs/tuning.md`` (секция Search API). Все
+применяются при рестарте: ни кэша, ни live reload (решение владельца D-go3-7 A); эксперименты с тюнингом идут
+через отладочные overrides на запрос.
 """
 
 from __future__ import annotations
@@ -70,8 +72,8 @@ class QuerySection(SettingsModel):
 class SearchSection(SettingsModel):
     timeout_ms: int = Field(ge=10, le=30_000)
     request_timeout_ms: int = Field(ge=50, le=60_000)
-    # HTTP connections to Elasticsearch per node. The wait for a free connection counts into request_timeout_ms:
-    # a burst beyond the pool answers 504 even though Elasticsearch itself is fast.
+    # HTTP-соединений к Elasticsearch на узел. Ожидание свободного соединения входит в request_timeout_ms:
+    # всплеск сверх пула отвечает 504, хотя сам Elasticsearch быстр.
     connections_per_node: int = Field(ge=1, le=256)
 
     @model_validator(mode="after")
@@ -85,9 +87,9 @@ class SearchSection(SettingsModel):
 
 
 class EmbeddingSection(SettingsModel):
-    address: str = Field(pattern=r"^[^\s:]+:[0-9]{1,5}$")  # host:port of embedding-service (config/common.yaml)
-    timeout_ms: int = Field(ge=10, le=10_000)  # deadline of the Embed call of one query (lesson 5: ~200-300 ms in all)
-    ready_timeout_ms: int = Field(ge=10, le=10_000)  # /ready: how long to wait for the channel to become READY
+    address: str = Field(pattern=r"^[^\s:]+:[0-9]{1,5}$")  # host:port embedding-service (config/common.yaml)
+    timeout_ms: int = Field(ge=10, le=10_000)  # deadline вызова Embed для одного запроса (урок 5: ~200-300 мс на всё)
+    ready_timeout_ms: int = Field(ge=10, le=10_000)  # /ready: сколько ждать, пока канал станет READY
     max_message_mb: int = Field(ge=1, le=64)
 
 
@@ -96,7 +98,7 @@ class KnnSection(SettingsModel):
     max_k: int = Field(ge=1, le=100)
     num_candidates_factor: int = Field(ge=1, le=100)
     min_num_candidates: int = Field(ge=1, le=MAX_NUM_CANDIDATES)
-    similarity: float | None = Field(ge=-1, le=1)  # minimum raw cosine; null = off (D-go5-7 A)
+    similarity: float | None = Field(ge=-1, le=1)  # минимальный сырой косинус; null = выкл. (D-go5-7 A)
 
     @model_validator(mode="after")
     def _bounds(self) -> Self:
@@ -121,9 +123,9 @@ class HybridSection(SettingsModel):
 class SuggestSection(SettingsModel):
     default_size: int = Field(ge=1, le=50)
     max_size: int = Field(ge=1, le=50)
-    min_chars: int = Field(ge=1, le=64)  # shorter q -> empty answer without Elasticsearch
-    correction_field: CorrectionField  # where "did you mean" takes its words from
-    max_edits: int = Field(ge=1, le=2)  # Elasticsearch term suggester allows 1 or 2
+    min_chars: int = Field(ge=1, le=64)  # q короче -> пустой ответ без Elasticsearch
+    correction_field: CorrectionField  # откуда "did you mean" берёт слова
+    max_edits: int = Field(ge=1, le=2)  # term suggester Elasticsearch допускает 1 или 2
 
     @model_validator(mode="after")
     def _bounds(self) -> Self:

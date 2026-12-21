@@ -1,4 +1,4 @@
-// Lead image of the article from Wikipedia (D-go6-14 A); a tile with the first letter when there is none or it fails.
+// Заглавное изображение статьи из Википедии (D-go6-14 A); плитка с первой буквой, если его нет или оно не загрузилось.
 import { useState } from 'react';
 import { initialOf } from '../domain/articles';
 import styles from './Thumbnail.module.css';

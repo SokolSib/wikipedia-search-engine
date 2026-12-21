@@ -1,4 +1,4 @@
-"""Title, canonical URL and content links from Wikipedia-shaped HTML."""
+"""Заголовок, канонический URL и ссылки контента из HTML в форме Википедии."""
 
 from __future__ import annotations
 
@@ -16,8 +16,8 @@ def test_title_canonical_and_content_links() -> None:
     assert parsed.title == "Elastic NV"
     assert parsed.canonical_href == f"{BASE}/wiki/Elastic_(company)"
     assert parsed.hrefs[:2] == [f"{BASE}/wiki/Lucene", f"{BASE}/wiki/Search_engine"]
-    assert "/wiki/Main_Page" not in parsed.hrefs  # navigation is outside the content area
-    assert "/wiki/Wikipedia:About" not in parsed.hrefs  # footer too
+    assert "/wiki/Main_Page" not in parsed.hrefs  # навигация вне области контента
+    assert "/wiki/Wikipedia:About" not in parsed.hrefs  # футер тоже
 
 
 def test_title_falls_back_to_html_title_without_suffix() -> None:

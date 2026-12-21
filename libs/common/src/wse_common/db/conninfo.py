@@ -5,7 +5,7 @@ from wse_settings.sections import PostgresSettings
 
 
 def make_conninfo(settings: PostgresSettings, *, application_name: str, database: str | None = None) -> str:
-    """libpq connection string; ``statement_timeout`` is set for every session via ``options``."""
+    """Строка подключения libpq; ``statement_timeout`` задаётся для каждой сессии через ``options``."""
     return _make_conninfo(
         host=settings.host,
         port=settings.port,

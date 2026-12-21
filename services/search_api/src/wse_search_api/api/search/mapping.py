@@ -1,4 +1,4 @@
-"""Domain -> DTO: domain models never leave the service (architecture.md §4, api)."""
+"""Domain -> DTO: доменные модели не покидают сервис (architecture.md §4, api)."""
 
 from __future__ import annotations
 

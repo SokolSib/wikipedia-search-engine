@@ -1,7 +1,7 @@
-"""``GET /semantic`` — search by meaning (course HW «Vector Search»): query vector over gRPC -> kNN.
+"""``GET /semantic`` — поиск по смыслу (ДЗ курса «Vector Search»): вектор запроса по gRPC -> kNN.
 
-Only types are checked here; limits (length of ``q``, range of ``k``) belong to the business service and come from
-the configuration. ``num_candidates`` / ``similarity`` work only with ``debug.allow_param_overrides: true``.
+Здесь проверяются только типы; лимиты (длина ``q``, диапазон ``k``) — забота бизнес-сервиса и берутся
+из конфигурации. ``num_candidates`` / ``similarity`` работают только при ``debug.allow_param_overrides: true``.
 """
 
 from __future__ import annotations

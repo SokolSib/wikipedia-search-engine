@@ -1,16 +1,17 @@
-"""Configuration loader — "Consul in the repository" (RULES §7.1).
+"""Загрузчик конфигурации — "Consul в репозитории" (RULES §7.1).
 
-Resolution order, the last one wins::
+Порядок разрешения, побеждает последний::
 
-    config/common.yaml  ->  config/<service>.yaml  ->  environment <SERVICE>__<SECTION>__<KEY>
+    config/common.yaml  ->  config/<service>.yaml  ->  окружение <SERVICE>__<SECTION>__<KEY>
 
-Every resulting value remembers where it came from, so ``python -m wse_settings show`` can print the
-effective configuration together with the source of each key. pydantic-settings cannot report the source
-of a value (go-0 analysis, decision D2), hence this small loader on top of plain pydantic models.
+Каждое итоговое значение помнит, откуда оно пришло, поэтому ``python -m wse_settings show`` может вывести
+итоговую конфигурацию вместе с источником каждого ключа. pydantic-settings не умеет сообщать источник
+значения (анализ go-0, решение D2), отсюда этот небольшой загрузчик поверх обычных моделей pydantic.
 """
 
 from __future__ import annotations
 
+import json
 import os
 import re
 from collections.abc import Iterator, Mapping
@@ -30,13 +31,13 @@ _PLACEHOLDER = re.compile(r"\$\{([A-Z_][A-Z0-9_]*)\}")
 
 
 class SettingsModel(BaseModel):
-    """Base class for every settings schema: unknown keys are errors, instances are immutable."""
+    """Базовый класс любой схемы настроек: неизвестные ключи — ошибка, экземпляры неизменяемы."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 
 class ConfigError(Exception):
-    """The configuration cannot be loaded; the message names the file (or variable) and the key."""
+    """Конфигурацию не удалось загрузить; сообщение называет файл (или переменную) и ключ."""
 
 
 class SourceKind(StrEnum):
@@ -48,7 +49,7 @@ class SourceKind(StrEnum):
 @dataclass(frozen=True, slots=True)
 class Source:
     kind: SourceKind
-    origin: str  # file name (``common.yaml``) or environment variable name
+    origin: str  # имя файла (``common.yaml``) или имя переменной окружения
 
     def __str__(self) -> str:
         return self.origin if self.kind is not SourceKind.ENV else f"env:{self.origin}"
@@ -58,7 +59,7 @@ class Source:
 class LoadedSettings[M: SettingsModel]:
     service: str
     settings: M
-    sources: Mapping[str, Source]  # dotted key -> where the value came from
+    sources: Mapping[str, Source]  # ключ через точку -> откуда пришло значение
     config_dir: Path
 
 
@@ -68,7 +69,7 @@ def env_prefix(service: str) -> str:
 
 
 def find_config_dir(environ: Mapping[str, str] | None = None, start: Path | None = None) -> Path:
-    """``$WSE_CONFIG_DIR`` or the nearest ``config/`` with ``common.yaml`` going up from ``start`` (cwd)."""
+    """``$WSE_CONFIG_DIR`` или ближайший ``config/`` с ``common.yaml`` вверх от ``start`` (cwd)."""
     env = os.environ if environ is None else environ
     if explicit := env.get(CONFIG_DIR_ENV):
         path = Path(explicit)
@@ -90,11 +91,11 @@ def load_settings[M: SettingsModel](
     config_dir: Path | None = None,
     environ: Mapping[str, str] | None = None,
 ) -> LoadedSettings[M]:
-    """Resolve common -> service -> env, substitute ``${VAR}``, validate with ``model``."""
+    """Разрешить common -> service -> env, подставить ``${VAR}``, провалидировать через ``model``."""
     env = os.environ if environ is None else environ
     folder = config_dir or find_config_dir(env)
     data, sources = merge_files(service, model, folder)
-    _apply_env(service, data, sources, env)  # env wins: a placeholder overridden by env is never resolved
+    _apply_env(service, data, sources, env)  # env побеждает: плейсхолдер, переопределённый env, не разрешается
     _substitute_placeholders(data, sources, env)
     try:
         settings = model.model_validate(data)
@@ -104,7 +105,7 @@ def load_settings[M: SettingsModel](
 
 
 def merge_files(service: str, model: type[SettingsModel], config_dir: Path) -> tuple[dict[str, Any], dict[str, Source]]:
-    """Merge ``common.yaml`` (only sections the service declares) and ``<service>.yaml``; no env, no substitution."""
+    """Слить ``common.yaml`` (только секции, объявленные сервисом) и ``<service>.yaml``; без env и подстановок."""
     data: dict[str, Any] = {}
     sources: dict[str, Source] = {}
     common = read_yaml(config_dir / COMMON_FILE)
@@ -134,7 +135,7 @@ def read_yaml(path: Path) -> dict[str, Any]:
 
 
 def missing_keys(model: type[BaseModel], data: Mapping[str, Any], prefix: str = "") -> list[str]:
-    """Leaf fields of ``model`` that are not written explicitly in ``data`` (rule "every key is visible")."""
+    """Листовые поля ``model``, не прописанные явно в ``data`` (правило "каждый ключ виден")."""
     missing: list[str] = []
     for name, field in model.model_fields.items():
         key = f"{prefix}{name}"
@@ -161,12 +162,12 @@ def leaf_keys(model: type[BaseModel], prefix: str = "") -> list[str]:
     return keys
 
 
-# ---------------------------------------------------------------- internals
+# ---------------------------------------------------------------- внутреннее
 
 
 def _merge(data: dict[str, Any], sources: dict[str, Source], incoming: Mapping[str, Any], source: Source) -> None:
     for key, value in _flatten(incoming):
-        if isinstance(value, Mapping):  # an empty section would silently wipe the inherited one
+        if isinstance(value, Mapping):  # пустая секция молча затёрла бы унаследованную
             raise ConfigError(f"{source}: {key}: empty section; remove it or set its keys")
         _set(data, key, value, source)
         sources[key] = source
@@ -220,8 +221,35 @@ def _apply_env(service: str, data: dict[str, Any], sources: dict[str, Source], e
             raise ConfigError(f"env:{name}: expected {prefix}<SECTION>__<KEY>")
         key = ".".join(parts)
         source = Source(SourceKind.ENV, name)
-        _set(data, key, env[name], source)
+        _set(data, key, _env_value(env[name], current=_get(data, parts)), source)
         sources[key] = source
+
+
+def _get(data: dict[str, Any], parts: list[str]) -> Any:
+    """Значение ключа из файлов или None, если в файлах его нет."""
+    node: Any = data
+    for part in parts:
+        if not isinstance(node, dict) or part not in node:
+            return None
+        node = node[part]
+    return node
+
+
+def _env_value(raw: str, *, current: Any) -> Any:
+    """Переменная окружения всегда строка; ключам-спискам и ключам-словарям (``excluded_namespaces``) нужна структура.
+
+    JSON разбирается, только если в файлах для этого ключа список или словарь
+    (``CRAWLER__CRAWL__EXCLUDED_NAMESPACES='["Special","File"]'``): скалярный ключ, а тем более секрет, никогда
+    не переинтерпретируется, каким бы ни был его первый символ. Всё остальное остаётся сырой строкой, и pydantic
+    приводит скаляры (``"5"`` -> 5). Невалидный JSON остаётся строкой, так что ошибка назовёт переменную и ключ.
+    Само значение никогда не логируется: это может быть секрет.
+    """
+    if isinstance(current, (list, dict)):
+        try:
+            return json.loads(raw)
+        except json.JSONDecodeError:
+            pass
+    return raw
 
 
 def _describe(service: str, exc: ValidationError, sources: Mapping[str, Source]) -> str:

@@ -1,4 +1,4 @@
-"""Run of the indexer on fakes: versions and alias switch, skips, bulk batching, failures leave the alias alone."""
+"""Прогон индексатора на фейках: версии и смена alias, пропуски, порции bulk, при сбоях alias не трогается."""
 
 from __future__ import annotations
 
@@ -73,8 +73,8 @@ async def test_documents_go_in_bulk_batches_and_pages_are_read_by_keyset() -> No
 
     report = await service(pages, index).run()
 
-    assert pages.reads == [(0, 3), (3, 3), (5, 3)]  # read.batch_size = 3, the last read is empty
-    assert index.bulk_calls == [2, 1, 2]  # bulk.batch_docs = 2 within each read batch
+    assert pages.reads == [(0, 3), (3, 3), (5, 3)]  # read.batch_size = 3, последнее чтение пустое
+    assert index.bulk_calls == [2, 1, 2]  # bulk.batch_docs = 2 внутри каждой порции чтения
     assert report.bulk_requests == 3
 
 
@@ -96,7 +96,7 @@ async def test_rerun_builds_the_next_version_switches_atomically_and_keeps_one_p
     assert index.aliases[ALIAS] == ["wiki_pages_v3"]
     assert sorted(index.indices) == ["wiki_pages_v2", "wiki_pages_v3"]
     assert report.deleted_versions == ["wiki_pages_v1"]
-    assert len(index.indices["wiki_pages_v3"]) == 5  # no duplicates: _id = pages.id
+    assert len(index.indices["wiki_pages_v3"]) == 5  # без дублей: _id = pages.id
 
 
 async def test_keep_previous_zero_deletes_every_old_version() -> None:
@@ -178,8 +178,8 @@ async def test_title_falls_back_to_pages_title_and_mismatches_are_counted() -> N
 
     report = await service(pages, index).run()
 
-    assert index.indices["wiki_pages_v1"][1].title == "Elasticsearch"  # h1 wins
-    assert index.indices["wiki_pages_v1"][2].title == "Stored title"  # no h1 -> pages.title
+    assert index.indices["wiki_pages_v1"][1].title == "Elasticsearch"  # h1 побеждает
+    assert index.indices["wiki_pages_v1"][2].title == "Stored title"  # нет h1 -> pages.title
     assert report.title_mismatches == 1
 
 
@@ -199,14 +199,14 @@ async def test_bulk_failures_stop_the_load_at_the_first_bad_chunk() -> None:
     with pytest.raises(IndexBuildError):
         await service(corpus(5), index).run()
 
-    assert index.bulk_calls == [2]  # the remaining chunks are not sent to a failing cluster
+    assert index.bulk_calls == [2]  # оставшиеся порции не отправляются в падающий кластер
 
 
 async def test_retention_keeps_the_previously_served_version_not_a_newer_leftover() -> None:
     pages, index = corpus(), FakeIndex()
     await service(pages, index).run()
     await service(pages, index).run()  # alias -> v2
-    index.indices["wiki_pages_v3"] = {}  # leftover of a crashed run, never served
+    index.indices["wiki_pages_v3"] = {}  # остаток упавшего прогона, никогда не работал
 
     report = await service(pages, index).run()
 
@@ -228,7 +228,7 @@ async def test_failed_cleanup_after_the_switch_is_only_a_warning() -> None:
 async def test_cancellation_during_the_load_deletes_the_new_index() -> None:
     pages, index = corpus(), FakeIndex()
     await service(pages, index).run()
-    index.bulk_error = asyncio.CancelledError()  # Ctrl+C / SIGTERM cancels the run task mid-load
+    index.bulk_error = asyncio.CancelledError()  # Ctrl+C / SIGTERM отменяет задачу прогона посреди загрузки
 
     with pytest.raises(asyncio.CancelledError):
         await service(pages, index).run()
@@ -259,7 +259,7 @@ async def test_rejected_switch_deletes_the_new_index_and_leaves_the_alias() -> N
     with pytest.raises(AliasSwitchRejectedError):
         await service(pages, index).run()
 
-    assert index.aliases[ALIAS] == ["manual"]  # never on two indices
+    assert index.aliases[ALIAS] == ["manual"]  # никогда не на двух индексах
     assert "wiki_pages_v2" not in index.indices
 
 
@@ -269,7 +269,18 @@ async def test_switch_with_unknown_outcome_keeps_the_new_index() -> None:
     with pytest.raises(SearchIndexUnavailableError):
         await service(corpus(), index).run()
 
-    assert "wiki_pages_v1" in index.indices  # the request may have been applied: never delete what may serve
+    assert "wiki_pages_v1" in index.indices  # запрос мог быть применён: никогда не удаляем то, что может работать
+
+
+async def test_cancellation_during_the_switch_keeps_the_new_index_and_says_the_outcome_is_unknown() -> None:
+    index = FakeIndex(switch_error=asyncio.CancelledError())
+    report = IndexReport(alias=ALIAS)
+
+    with pytest.raises(asyncio.CancelledError):
+        await service(corpus(), index).run(report)
+
+    assert report.switch_sent and not report.switched  # CLI пишет в лог "outcome unknown, check GET _alias/..."
+    assert "wiki_pages_v1" in index.indices  # запрос мог быть применён
 
 
 async def test_commit_failure_deletes_the_verified_index_before_any_switch() -> None:
@@ -283,7 +294,7 @@ async def test_commit_failure_deletes_the_verified_index_before_any_switch() -> 
 
 
 async def test_index_without_the_schema_is_not_switched_to() -> None:
-    index = FakeIndex(schema={"wiki_pages_v1": None})  # deleted mid-load and auto-created by _bulk
+    index = FakeIndex(schema={"wiki_pages_v1": None})  # удалён посреди загрузки и автосоздан через _bulk
 
     with pytest.raises(IndexBuildError, match="schema version None"):
         await service(corpus(), index).run()
@@ -317,7 +328,7 @@ async def test_report_passed_in_is_filled_even_when_the_run_fails() -> None:
     assert report.index == "wiki_pages_v1" and not report.switched and report.read == 3
 
 
-# ---------------------------------------------------------------- go 4: vectors from embedding-service
+# ---------------------------------------------------------------- go 4: векторы от embedding-service
 
 
 async def test_every_document_gets_the_vector_of_its_title_and_lead() -> None:
@@ -340,7 +351,7 @@ async def test_body_source_and_text_limit_come_from_the_options() -> None:
         pages, FakeIndex(), embedder, embedding_text=EmbeddingTextRules(source=TextSource.BODY, max_chars=20)
     ).run()
 
-    assert embedder.texts == ["Lucene. Apache"]  # cut at a word boundary within 20 characters
+    assert embedder.texts == ["Lucene. Apache"]  # обрезано по границе слова в пределах 20 символов
 
 
 async def test_calls_in_flight_are_limited_by_the_concurrency() -> None:
@@ -357,18 +368,19 @@ async def test_calls_in_flight_are_limited_by_the_concurrency() -> None:
 )
 async def test_a_missing_vector_fails_the_run_and_keeps_the_alias(error: Exception) -> None:
     index = FakeIndex()
-    await service(corpus(), index).run()  # v1 serves
+    await service(corpus(), index).run()  # v1 в работе
     embedder = FakeEmbedder(error=error, fail_texts={"page 4"})
 
     with pytest.raises(type(error), match=str(error)):
         await service(corpus(), index, embedder).run()
 
     assert index.aliases[ALIAS] == ["wiki_pages_v1"]
-    assert "wiki_pages_v2" not in index.indices  # D-go4-6 A: no index with documents lacking vectors
+    assert "wiki_pages_v2" not in index.indices  # D-go4-6 A: никакого индекса с документами без векторов
 
 
 async def test_an_unexpected_embedding_failure_is_an_indexer_error() -> None:
-    # A bug or a client misuse error (not IndexerError) must still end as exit code 1 with a message, not a traceback.
+    # Баг или ошибка неверного использования клиента (не IndexerError) всё равно должны закончиться exit code 1
+    # с сообщением, а не traceback.
     index = FakeIndex()
     await service(corpus(), index).run()
 
@@ -383,10 +395,12 @@ async def test_vector_of_the_wrong_size_fails_the_run() -> None:
         await service(corpus(), FakeIndex(), FakeEmbedder(dims=8)).run()
 
 
-async def test_reindex_gives_the_same_vectors() -> None:
+async def test_reindex_embeds_the_same_text_again() -> None:
+    """Повторный прогон шлёт модели тот же текст на страницу (title + lead). Фейковый embedder — чистая функция
+    текста, поэтому равные векторы здесь доказывают равный вход, а не детерминированность настоящей модели."""
     index = FakeIndex()
     first = await service(corpus(), index).run()
-    second = await service(corpus(), index).run()  # keep_previous = 1: v1 stays for comparison
+    second = await service(corpus(), index).run()  # keep_previous = 1: v1 остаётся для сравнения
 
     old, new = index.indices[first.index], index.indices[second.index]
     assert {i: doc.embedding for i, doc in new.items()} == {i: doc.embedding for i, doc in old.items()}

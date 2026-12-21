@@ -1,4 +1,4 @@
-"""``/suggest`` (go 6, D-go6-15 A): query body, applying spelling fixes, the service rules and the HTTP contract."""
+"""``/suggest`` (go 6, D-go6-15 A): тело запроса, применение исправлений опечаток, правила сервиса и HTTP-контракт."""
 
 from __future__ import annotations
 
@@ -53,12 +53,12 @@ def test_body_takes_the_correction_field_and_edits_from_params() -> None:
         ("how elasticsearh works", [correction(4, 12, "elasticsearch")], "how elasticsearch works"),
         ("serch engne", [correction(6, 5, "engine"), correction(0, 5, "search")], "search engine"),
         ("lucene", [], None),
-        ("Lucene", [correction(0, 6, "lucene")], None),  # only the case differs: nothing to fix
-        ("abc", [correction(1, 10, "zzz")], None),  # beyond the text: skipped
-        ("aaa bbb", [correction(0, 3, "xxx"), correction(2, 3, "yyy")], "xxx bbb"),  # overlap: the second is skipped
-        # Elasticsearch offsets are UTF-16 units: the emoji counts as 2, "distribted" starts at 3
+        ("Lucene", [correction(0, 6, "lucene")], None),  # отличается только регистр: исправлять нечего
+        ("abc", [correction(1, 10, "zzz")], None),  # за пределами текста: пропускается
+        ("aaa bbb", [correction(0, 3, "xxx"), correction(2, 3, "yyy")], "xxx bbb"),  # перекрытие: второе пропускается
+        # смещения Elasticsearch — в code unit UTF-16: эмодзи считается за 2, "distribted" начинается с 3
         ("\U0001f600 distribted", [correction(3, 10, "distributed")], "\U0001f600 distributed"),
-        ("\U0001f600x", [correction(1, 2, "y")], None),  # splits the surrogate pair: skipped
+        ("\U0001f600x", [correction(1, 2, "y")], None),  # режет суррогатную пару: пропускается
     ],
 )
 def test_apply_corrections(text: str, fixes: list, expected: str | None) -> None:  # type: ignore[type-arg]
@@ -68,11 +68,11 @@ def test_apply_corrections(text: str, fixes: list, expected: str | None) -> None
 @pytest.mark.parametrize(
     ("text", "fix", "typing", "expected"),
     [
-        ("how elast", correction(4, 5, "east"), True, None),  # a prefix being typed is not shortened into a word
-        ("how elast", correction(4, 5, "east"), False, "how east"),  # "how elast " - the word is finished
+        ("how elast", correction(4, 5, "east"), True, None),  # набираемый префикс не укорачивается до слова
+        ("how elast", correction(4, 5, "east"), False, "how east"),  # "how elast " - слово дописано
         ("how elast", correction(4, 5, "elastic"), True, "how elastic"),
-        ("elast now", correction(0, 5, "east"), True, "east now"),  # not the last word: a finished one
-        ("Elasticsearh", correction(0, 12, "elasticsearch"), True, "Elasticsearch"),  # the user's case is kept
+        ("elast now", correction(0, 5, "east"), True, "east now"),  # не последнее слово: уже дописанное
+        ("Elasticsearh", correction(0, 12, "elasticsearch"), True, "Elasticsearch"),  # регистр пользователя сохраняется
         ("BM25 LUCEN", correction(5, 5, "lucene"), True, "BM25 LUCENE"),
     ],
 )
@@ -107,7 +107,7 @@ async def test_articles_win_over_the_fix() -> None:
     result = await suggest_service(index).suggest("elast", size=None)
 
     assert [a.title for a in result.articles] == ["Elasticsearch"]
-    assert result.did_you_mean is None  # the word is being typed, its prefix is not a misspelling
+    assert result.did_you_mean is None  # слово набирается, его префикс — не опечатка
 
 
 async def test_without_articles_the_fix_is_offered() -> None:
@@ -117,7 +117,7 @@ async def test_without_articles_the_fix_is_offered() -> None:
     result = await suggest_service(index).suggest("  elasticsearh ", size=3)
 
     assert result.did_you_mean == "elasticsearch"
-    assert index.bodies[0]["suggest"]["text"] == "elasticsearh"  # normalized before Elasticsearch
+    assert index.bodies[0]["suggest"]["text"] == "elasticsearh"  # нормализован до Elasticsearch
     assert index.bodies[0]["size"] == 3
 
 

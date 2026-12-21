@@ -1,4 +1,4 @@
-"""REST contract of ``GET /suggest`` (go 6, D-go6-15 A): suggestions for the search box of the web UI."""
+"""REST-контракт ``GET /suggest`` (go 6, D-go6-15 A): подсказки для поисковой строки веб-UI."""
 
 from __future__ import annotations
 

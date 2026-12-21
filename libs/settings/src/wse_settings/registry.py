@@ -1,6 +1,6 @@
-"""Settings schemas are registered by each application through the ``wse.settings`` entry point group.
+"""Схемы настроек регистрирует каждое приложение через группу entry point ``wse.settings``.
 
-``pyproject.toml`` of an application::
+``pyproject.toml`` приложения::
 
     [project.entry-points."wse.settings"]
     search-api = "wse_search_api.host.settings:SearchApiSettings"

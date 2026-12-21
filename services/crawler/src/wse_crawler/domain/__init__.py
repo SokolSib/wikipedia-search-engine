@@ -1,1 +1,1 @@
-"""Domain models of the crawler: pages, limits, outcome of a run. No IO, no infrastructure imports."""
+"""Доменные модели crawler: страницы, лимиты, итог запуска. Без IO и без импортов инфраструктуры."""

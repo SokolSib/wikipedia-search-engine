@@ -1,9 +1,9 @@
-"""``Embed(text) -> vector``: validate the text, call the model, check the vector.
+"""``Embed(text) -> vector``: проверить текст, вызвать модель, проверить вектор.
 
-The text is embedded as given (no lowercasing or cleaning): documents and queries must pass the same path to land in
-one vector space (lesson 5), and what to embed is the caller's decision (indexer: title + lead, D-go4-1). Input longer
-than the model window is truncated by the model itself (``model.max_seq_length`` tokens); ``max_chars`` only protects
-the service from huge requests.
+Текст эмбеддится как есть (без приведения к нижнему регистру и очистки): документы и запросы должны пройти один путь,
+чтобы попасть в одно векторное пространство (урок 5), а что эмбеддить, решает вызывающий (indexer: title + lead,
+D-go4-1). Вход длиннее окна модели модель обрезает сама (``model.max_seq_length`` токенов); ``max_chars`` лишь
+защищает сервис от огромных запросов.
 """
 
 from __future__ import annotations
@@ -35,7 +35,7 @@ class EmbeddingService:
         started = time.perf_counter()
         try:
             vector = await self._model.encode(text)
-        except Exception as exc:  # torch / tokenizer failures surface as INTERNAL with a log line
+        except Exception as exc:  # сбои torch / токенизатора выходят наружу как INTERNAL со строкой в логе
             raise InferenceError(f"{self._model.name} failed: {exc}") from exc
         embedding = Embedding(tuple(vector))
         if embedding.dims != self._model.dims:

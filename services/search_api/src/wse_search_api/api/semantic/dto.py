@@ -1,5 +1,5 @@
-"""REST contract of ``GET /semantic`` and ``GET /hybrid``: exactly the assignment ``{"hits":[{title,url,score}]}``
-(owner decision D-go5-1 A: kNN has no paging, ``k`` is known to the client)."""
+"""REST-контракт ``GET /semantic`` и ``GET /hybrid``: ровно формат задания ``{"hits":[{title,url,score}]}``
+(решение владельца D-go5-1 A: у kNN нет пагинации, ``k`` клиенту известен)."""
 
 from __future__ import annotations
 

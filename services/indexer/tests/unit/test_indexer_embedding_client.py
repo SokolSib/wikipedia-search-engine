@@ -1,5 +1,5 @@
-"""Indexer adapter of the shared embedding client: contract errors become indexer domain errors (D-go5-4 B).
-The client itself is tested in ``libs/contracts/tests/unit/test_contracts_embedding_client.py``."""
+"""Адаптер индексатора над общим embedding-клиентом: ошибки контракта становятся доменными ошибками (D-go5-4 B).
+Сам клиент тестируется в ``libs/contracts/tests/unit/test_contracts_embedding_client.py``."""
 
 from __future__ import annotations
 
@@ -34,7 +34,7 @@ async def test_embed_returns_the_vector(client: GrpcEmbeddingClient) -> None:
     ("code", "error"),
     [
         (grpc.StatusCode.UNAVAILABLE, EmbeddingUnavailableError),
-        (grpc.StatusCode.RESOURCE_EXHAUSTED, EmbeddingUnavailableError),  # D43: was EmbeddingError before go 5
+        (grpc.StatusCode.RESOURCE_EXHAUSTED, EmbeddingUnavailableError),  # D43: до go 5 был EmbeddingError
         (grpc.StatusCode.INVALID_ARGUMENT, EmbeddingError),
         (grpc.StatusCode.INTERNAL, EmbeddingError),
     ],

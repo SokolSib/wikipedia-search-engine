@@ -22,7 +22,7 @@
   color: var(--ink);
 }
 
-.option[aria-checked='true'] {
+.option[aria-pressed='true'] {
   background: var(--link);
   color: var(--on-link);
 }

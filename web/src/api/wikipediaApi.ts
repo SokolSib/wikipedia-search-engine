@@ -1,5 +1,5 @@
-// Lead images of articles from the MediaWiki action API (D-go6-14 A): one request for a whole results page.
-// `origin=*` is the anonymous CORS mode of MediaWiki; no cookies are sent.
+// Заглавные изображения статей из MediaWiki action API (D-go6-14 A): один запрос на всю страницу результатов.
+// `origin=*` — анонимный CORS-режим MediaWiki; cookies не отправляются.
 import { getJson, withParams } from './http';
 
 interface PageImagesResponse {
@@ -17,10 +17,10 @@ export interface ThumbnailRequest {
   signal?: AbortSignal;
 }
 
-/** MediaWiki serves at most 50 titles per anonymous request. */
+/** MediaWiki отдаёт не более 50 заголовков на анонимный запрос. */
 export const TITLES_PER_REQUEST = 50;
 
-/** Title as asked -> image URL; titles without an image are absent. */
+/** Заголовок в том виде, как запрошен -> URL изображения; заголовков без изображения нет. */
 export async function fetchThumbnails(
   titles: readonly string[],
   request: ThumbnailRequest,

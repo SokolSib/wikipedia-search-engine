@@ -1,6 +1,7 @@
-"""``GET /suggest`` — suggestions while typing in the search box of the web UI (go 6, not a course assignment).
+"""``GET /suggest`` — подсказки при наборе в поисковой строке веб-UI (go 6, не задание курса).
 
-A short ``q`` (below ``suggest.min_chars``) is a valid request with an empty answer: the box asks on every keystroke.
+Короткий ``q`` (меньше ``suggest.min_chars``) — валидный запрос с пустым ответом: строка шлёт запрос на каждое
+нажатие клавиши.
 """
 
 from __future__ import annotations

@@ -1,4 +1,4 @@
-"""Settings of the repository config and the CLI exit codes (no model, no server)."""
+"""Настройки из конфига репозитория и коды выхода CLI (без модели и без сервера)."""
 
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ def test_defaults_are_the_assignment() -> None:
     assert model.name == "sentence-transformers/all-MiniLM-L6-v2"
     assert model.expected_dims == 384
     assert model.normalize  # D-go4-3 A
-    assert len(model.revision) == 40  # pinned weights
+    assert len(model.revision) == 40  # запиненные веса
 
 
 @pytest.mark.parametrize(
@@ -33,6 +33,26 @@ def test_invalid_values_stop_the_start(key: str, value: str) -> None:
         settings({f"EMBEDDING_SERVICE__{key}": value})
 
 
+@pytest.mark.parametrize(
+    ("chars", "mb", "fits"),
+    [
+        ("20000", "1", True),
+        ("262140", "1", True),
+        ("262144", "1", False),
+        ("1000000", "4", True),
+        ("1000000", "3", False),
+    ],
+)
+def test_an_accepted_text_always_fits_a_grpc_message(chars: str, mb: str, fits: bool) -> None:
+    # 4 байта UTF-8 на символ в худшем случае + обрамление запроса должны уместиться в grpc_max_message_mb.
+    env = {"EMBEDDING_SERVICE__SERVER__MAX_TEXT_CHARS": chars, "EMBEDDING_SERVICE__SERVER__GRPC_MAX_MESSAGE_MB": mb}
+    if fits:
+        assert settings(env).server.max_text_chars == int(chars)
+    else:
+        with pytest.raises(ConfigError, match="grpc_max_message_mb"):
+            settings(env)
+
+
 def test_config_error_exits_2(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("EMBEDDING_SERVICE__MODEL__EXPECTED_DIMS", "zero")
 
@@ -41,16 +61,16 @@ def test_config_error_exits_2(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.mark.parametrize("argv", [["health"], ["embed", "text"]])
 def test_client_commands_exit_1_without_a_server(monkeypatch: pytest.MonkeyPatch, argv: list[str]) -> None:
-    monkeypatch.setenv("EMBEDDING_SERVICE__SERVER__PORT", "1")  # nothing listens there
+    monkeypatch.setenv("EMBEDDING_SERVICE__SERVER__PORT", "1")  # там никто не слушает
 
     assert cli.main(argv) == 1
 
 
 def test_client_commands_do_not_import_the_model_stack() -> None:
-    # docker HEALTHCHECK runs `health` every 10 s: importing torch there costs seconds and hundreds of MB.
-    # A fresh interpreter: other tests of this session may already have imported torch.
+    # docker HEALTHCHECK запускает `health` каждые 10 s: импорт torch там стоит секунд и сотен MB.
+    # Свежий интерпретатор: другие тесты этой сессии могли уже импортировать torch.
     code = "import sys, wse_embedding_service.host.cli; print(sorted({'torch', 'sentence_transformers', 'transformers'} & set(sys.modules)))"
-    result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True, timeout=60)  # noqa: S603 - fixed code, our interpreter
+    result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True, timeout=60)  # noqa: S603 - фиксированный код, наш интерпретатор
 
     assert result.stdout.strip() == "[]"
 

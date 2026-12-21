@@ -1,4 +1,4 @@
-"""Runner over a fake search-api (``httpx.MockTransport``): the endpoint and its size parameter, stability."""
+"""Runner поверх фейкового search-api (``httpx.MockTransport``): endpoint и его параметр размера, стабильность."""
 
 from __future__ import annotations
 
@@ -64,9 +64,23 @@ def test_param_cannot_move_the_evaluated_window(name: str) -> None:
         ["pool", "--param-set", "endpoint=knn"],
         ["run", "--param", "size=20"],
         ["run", "--endpoint", "semantic", "--param", "k=3"],
+        ["run", "--param", "endpoint=semantic"],  # его задаёт --endpoint; как param он дошёл бы до search-api
     ],
 )
 def test_bad_arguments_exit_2_before_any_request(argv: list[str], capsys: pytest.CaptureFixture[str]) -> None:
-    # --api points nowhere: a request would be exit code 1, not 2
+    # --api указывает в никуда: запрос дал бы код выхода 1, а не 2
     assert main([*argv, "--api", "http://127.0.0.1:1"]) == 2
     assert "error:" in capsys.readouterr().err
+
+
+def test_an_answer_without_hits_is_a_clear_error(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"status": "ok"})  # например, --api указывает на другой сервис
+
+    real_client = httpx.Client
+    monkeypatch.setattr(httpx, "Client", lambda **kwargs: real_client(**kwargs, transport=httpx.MockTransport(handler)))
+
+    assert main(["run", "--api", "http://api"]) == 1
+    assert "has no field 'hits'" in capsys.readouterr().err

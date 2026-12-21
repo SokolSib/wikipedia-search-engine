@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
-# search-api: long-lived HTTP service (course HW "BM25 Search API"), port 8000, healthcheck GET /health.
-# Build context: repository root (uv workspace). docker compose build search-api
+# search-api: долгоживущий HTTP-сервис (ДЗ курса "BM25 Search API"), порт 8000, healthcheck GET /health.
+# Контекст сборки: корень репозитория (uv workspace). docker compose build search-api
 
 FROM ghcr.io/astral-sh/uv:0.14 AS uv
 
@@ -11,13 +11,13 @@ ENV UV_COMPILE_BYTECODE=1 \
     UV_PYTHON_DOWNLOADS=never
 WORKDIR /app
 
-# 1) third-party dependencies only — cached until uv.lock changes (--frozen: see db/wse_pages_migrations/Dockerfile).
+# 1) только сторонние зависимости — слой в кэше, пока не изменится uv.lock (--frozen: см. db/wse_pages_migrations/Dockerfile).
 RUN --mount=type=cache,target=/root/.cache/uv \
     --mount=type=bind,source=uv.lock,target=uv.lock \
     --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
     uv sync --frozen --no-dev --no-install-workspace --package wse-search-api
 
-# 2) workspace packages, installed as regular (non-editable) wheels.
+# 2) пакеты workspace, ставятся обычными (не editable) wheel.
 COPY uv.lock pyproject.toml ./
 COPY libs ./libs
 COPY services/search_api ./services/search_api
@@ -34,8 +34,8 @@ ENV PATH=/app/.venv/bin:$PATH \
 USER app
 WORKDIR /app
 EXPOSE 8000
-# Port from config/search-api.yaml; SEARCH_API__SERVER__PORT moves it, the healthcheck follows the same variable.
-# SIGTERM (docker stop): uvicorn stops accepting, in-flight requests get server.graceful_shutdown_s.
+# Порт из config/search-api.yaml; SEARCH_API__SERVER__PORT его меняет, healthcheck берёт ту же переменную.
+# SIGTERM (docker stop): uvicorn перестаёт принимать запросы, запросам в работе даётся server.graceful_shutdown_s.
 STOPSIGNAL SIGTERM
 HEALTHCHECK --interval=10s --timeout=3s --start-period=10s --retries=3 \
     CMD ["python", "-c", "import os,sys,urllib.request; port=os.environ.get('SEARCH_API__SERVER__PORT', '8000'); sys.exit(urllib.request.urlopen(f'http://127.0.0.1:{port}/health', timeout=2).status != 200)"]

@@ -1,4 +1,4 @@
-"""Builds a throwaway migrations package on disk for tests (the real ``versions/`` is empty in go 0)."""
+"""Собирает на диске одноразовый пакет миграций для тестов (настоящий ``versions/`` в go 0 пуст)."""
 
 from __future__ import annotations
 

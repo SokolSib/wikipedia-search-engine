@@ -1,19 +1,19 @@
-"""Errors of the service. The gRPC layer maps them to status codes in one place (api/grpc/servicer.py)."""
+"""Ошибки сервиса. Слой gRPC отображает их в коды статусов в одном месте (api/grpc/servicer.py)."""
 
 from __future__ import annotations
 
 
 class EmbeddingServiceError(Exception):
-    """Base error of embedding-service."""
+    """Базовая ошибка embedding-service."""
 
 
 class InvalidTextError(EmbeddingServiceError):
-    """Empty text or longer than ``server.max_text_chars`` -> ``INVALID_ARGUMENT``."""
+    """Текст пустой или длиннее ``server.max_text_chars`` -> ``INVALID_ARGUMENT``."""
 
 
 class InferenceError(EmbeddingServiceError):
-    """The model failed or returned a vector of the wrong size or with NaN/inf -> ``INTERNAL``."""
+    """Сбой модели, или она вернула вектор не того размера либо с NaN/inf -> ``INTERNAL``."""
 
 
 class ModelMismatchError(EmbeddingServiceError):
-    """At start: the model dimension differs from ``model.expected_dims`` (the index mapping) -> the start fails."""
+    """На старте: размерность модели отличается от ``model.expected_dims`` (маппинг индекса) -> старт падает."""

@@ -1,6 +1,6 @@
-"""Fake embedding-service for tests of every service that calls it (indexer, search-api) and of the shared client.
+"""Фейковый embedding-service для тестов всех сервисов, которые его вызывают (indexer, search-api), и общего клиента.
 
-A plain module on the pytest ``pythonpath`` (``pyproject.toml``), like the per-service ``fakes`` modules.
+Обычный модуль на ``pythonpath`` pytest (``pyproject.toml``), как и посервисные модули ``fakes``.
 """
 
 from __future__ import annotations
@@ -18,15 +18,16 @@ from wse_contracts.index_schema import EMBEDDING_DIMS
 
 
 def fake_vector(text: str, dims: int = EMBEDDING_DIMS) -> tuple[float, ...]:
-    """Deterministic vector of a text: the same text gives the same vector (idempotent reindex), another text (even a
-    permutation of the same bytes) another vector. Values k/128 are exact in float32, so they survive ES unchanged."""
+    """Детерминированный вектор текста: один и тот же текст даёт один и тот же вектор (идемпотентная переиндексация),
+    другой текст (даже перестановка тех же байтов) — другой вектор. Значения k/128 точны во float32, поэтому проходят
+    через ES без изменений."""
     digest = hashlib.sha256(text.encode()).digest()
     return tuple((digest[i % len(digest)] ^ (i & 0xFF)) / 128 - 1 for i in range(dims))
 
 
 @dataclass
 class EmbeddingServerBehaviour:
-    """What the fake embedding-service does with the next calls."""
+    """Что фейковый embedding-service делает со следующими вызовами."""
 
     dims: int = EMBEDDING_DIMS
     abort: grpc.StatusCode | None = None
@@ -36,7 +37,7 @@ class EmbeddingServerBehaviour:
 
 @asynccontextmanager
 async def fake_embedding_server(behaviour: EmbeddingServerBehaviour) -> AsyncIterator[str]:
-    """In-process gRPC server with the contract of ``proto/embedding.proto`` (no model); yields ``host:port``."""
+    """gRPC-сервер в процессе с контрактом ``proto/embedding.proto`` (без модели); отдаёт ``host:port``."""
 
     async def embed(
         request: EmbedRequest, context: grpc.aio.ServicerContext[EmbedRequest, EmbedResponse]
@@ -63,8 +64,8 @@ async def fake_embedding_server(behaviour: EmbeddingServerBehaviour) -> AsyncIte
 
 @contextmanager
 def fake_embedding_server_in_thread(behaviour: EmbeddingServerBehaviour) -> Iterator[str]:
-    """The same fake for synchronous tests (FastAPI ``TestClient`` runs the app on its own loop): the server runs on an
-    event loop of a background thread; yields ``host:port``."""
+    """Тот же фейк для синхронных тестов (FastAPI ``TestClient`` запускает приложение на своём loop): сервер работает
+    на event loop фонового потока; отдаёт ``host:port``."""
     loop = asyncio.new_event_loop()
     thread = threading.Thread(target=loop.run_forever, name="fake-embedding-service", daemon=True)
     thread.start()
@@ -74,7 +75,7 @@ def fake_embedding_server_in_thread(behaviour: EmbeddingServerBehaviour) -> Iter
         try:
             address = entering.result(timeout=10)
         except BaseException:
-            entering.cancel()  # a slow start must not leave a bound port behind
+            entering.cancel()  # медленный старт не должен оставить занятый порт
             asyncio.run_coroutine_threadsafe(server.__aexit__(None, None, None), loop).result(timeout=10)
             raise
         try:
@@ -84,5 +85,5 @@ def fake_embedding_server_in_thread(behaviour: EmbeddingServerBehaviour) -> Iter
     finally:
         loop.call_soon_threadsafe(loop.stop)
         thread.join(timeout=10)
-        if not thread.is_alive():  # closing a running loop would replace the real error with a RuntimeError
+        if not thread.is_alive():  # закрытие работающего loop подменило бы настоящую ошибку на RuntimeError
             loop.close()

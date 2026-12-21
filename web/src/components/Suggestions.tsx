@@ -49,8 +49,8 @@ function Content({ item }: { item: SuggestItem }) {
   );
 }
 
-/** The listbox under the search field; options are picked with the mouse here and with the keyboard in SearchBox.
- *  The mouse only highlights (CSS :hover): it does not move the keyboard option, so Enter still does what was chosen. */
+/** Listbox под полем поиска; опции выбираются мышью здесь и клавиатурой в SearchBox.
+ *  Мышь только подсвечивает (CSS :hover): она не двигает клавиатурную опцию, поэтому Enter делает то, что выбрано. */
 export function Suggestions({ id, items, active, onPick }: Props) {
   const groups: { kind: SuggestItem['kind']; entries: { item: SuggestItem; index: number }[] }[] = [];
   items.forEach((item, index) => {
@@ -72,7 +72,7 @@ export function Suggestions({ id, items, active, onPick }: Props) {
               role="option"
               aria-selected={index === active}
               className={styles.option}
-              onMouseDown={(event) => event.preventDefault()} // keep focus in the input
+              onMouseDown={(event) => event.preventDefault()} // фокус остаётся в input
               onClick={() => onPick(item)}
             >
               <Content item={item} />

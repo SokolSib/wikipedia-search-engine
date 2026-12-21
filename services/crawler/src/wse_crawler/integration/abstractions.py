@@ -1,4 +1,4 @@
-"""What the business layer knows about Wikipedia: a page can be fetched and robots.txt may forbid it."""
+"""Что бизнес-слой знает о Википедии: страницу можно скачать, а robots.txt может это запретить."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from wse_crawler.domain.page import FetchedPage
 
 class PageFetcher(Protocol):
     async def fetch(self, url: str) -> FetchedPage:
-        """Download one HTML page (rate limit, retries and size cap included); raises ``FetchError``."""
+        """Скачать одну HTML-страницу (с rate limit, retry и ограничением размера); выбрасывает ``FetchError``."""
         ...
 
 

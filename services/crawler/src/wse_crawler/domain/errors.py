@@ -1,4 +1,4 @@
-"""Crawler errors. ``CrawlError`` ends the run (exit code 1); ``FetchError`` only skips one URL."""
+"""Ошибки crawler. ``CrawlError`` завершает запуск (код выхода 1); ``FetchError`` лишь пропускает один URL."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ from wse_crawler.domain.report import SkipReason
 
 
 class CrawlError(Exception):
-    """The run cannot continue (bad seed, robots.txt unavailable, ...)."""
+    """Запуск не может продолжаться (плохой seed, robots.txt недоступен, ...)."""
 
 
 class InvalidSeedError(CrawlError):
@@ -14,11 +14,11 @@ class InvalidSeedError(CrawlError):
 
 
 class RobotsUnavailableError(CrawlError):
-    """robots.txt answered 5xx or could not be fetched: RFC 9309 says assume complete disallow."""
+    """robots.txt ответил 5xx или не скачался: по RFC 9309 считаем, что запрещено всё."""
 
 
 class FetchError(Exception):
-    """One page could not be downloaded; the crawl goes on."""
+    """Одну страницу не удалось скачать; обход продолжается."""
 
     def __init__(self, url: str, reason: SkipReason, detail: str) -> None:
         super().__init__(f"{url}: {reason.value}: {detail}")

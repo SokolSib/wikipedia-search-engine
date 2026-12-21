@@ -1,7 +1,7 @@
-"""``GET /search`` — BM25 full-text search (course HW "BM25 Search API").
+"""``GET /search`` — полнотекстовый поиск BM25 (ДЗ курса "BM25 Search API").
 
-Only types are checked here; limits (length of ``q``, ``size``, ``from + size``) belong to the business service and
-come from the configuration. Debug parameters work only with ``debug.allow_param_overrides: true``.
+Здесь проверяются только типы; лимиты (длина ``q``, ``size``, ``from + size``) — забота бизнес-сервиса и берутся
+из конфигурации. Отладочные параметры работают только при ``debug.allow_param_overrides: true``.
 """
 
 from __future__ import annotations

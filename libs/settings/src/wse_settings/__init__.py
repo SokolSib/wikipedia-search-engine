@@ -1,4 +1,4 @@
-"""Configuration for every service: ``config/common.yaml`` -> ``config/<service>.yaml`` -> environment."""
+"""Конфигурация всех сервисов: ``config/common.yaml`` -> ``config/<service>.yaml`` -> окружение."""
 
 from wse_settings.loader import (
     ConfigError,

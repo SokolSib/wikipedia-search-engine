@@ -4,7 +4,9 @@
 
 1. `config/common.yaml` — общее (берутся только секции, объявленные в схеме сервиса);
 2. `config/<service>.yaml` — уровень сервиса;
-3. переменные окружения `<SERVICE>__<SECTION>__<KEY>` (`SEARCH_API__BM25__TITLE_BOOST=5`).
+3. переменные окружения `<SERVICE>__<SECTION>__<KEY>` (`SEARCH_API__BM25__TITLE_BOOST=5`). Значение, которое
+   начинается с `[` или `{` и разбирается как JSON, становится списком или словарём
+   (`CRAWLER__CRAWL__EXCLUDED_NAMESPACES='["Special","File"]'`); остальное — строка, скаляры приводит pydantic.
 
 - **Схема** — pydantic-модель, наследник `SettingsModel` (`extra="forbid"`, неизменяемая). Неизвестный ключ, ошибка
   типа или диапазона → `ConfigError` с именем файла (или переменной) и ключа; сервис не стартует.

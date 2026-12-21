@@ -1,8 +1,8 @@
-"""Suggestions for the search box (``GET /suggest``, D-go6-15 A): articles by title prefix and "did you mean".
+"""Подсказки для поисковой строки (``GET /suggest``, D-go6-15 A): статьи по префиксу заголовка и "did you mean".
 
-A query shorter than ``suggest.min_chars`` is answered empty without Elasticsearch: the box asks on every keystroke.
-The spelling fix is offered only when no article matches — while a word is being typed its prefix is "missing" from
-the index and would otherwise be "corrected" to some other word.
+На запрос короче ``suggest.min_chars`` отвечаем пусто без Elasticsearch: строка шлёт запрос на каждое нажатие.
+Исправление опечаток предлагается, только если ни одна статья не подошла — пока слово набирается, его префикс
+"missing" в индексе и иначе был бы "исправлен" на какое-то другое слово.
 """
 
 from __future__ import annotations
@@ -31,7 +31,7 @@ class SuggestLimits:
     min_chars: int = 2
     default_size: int = 5
     max_size: int = 10
-    timeout_ms: int = 500  # "timeout" of the _search body
+    timeout_ms: int = 500  # "timeout" в теле _search
 
 
 class WikiSuggestService:
@@ -49,7 +49,7 @@ class WikiSuggestService:
         if len(normalize_query(text)) < limits.min_chars:
             return EMPTY
         query = validated_text(text, max_chars=limits.max_query_chars, max_terms=limits.max_query_terms)
-        typing = not text[-1:].isspace()  # the box sends "q " once the last word is finished
+        typing = not text[-1:].isspace()  # строка шлёт "q ", когда последнее слово дописано
         page = await self._index.suggest(
             build_suggest_body(query, size=count, params=self._params, timeout_ms=limits.timeout_ms)
         )

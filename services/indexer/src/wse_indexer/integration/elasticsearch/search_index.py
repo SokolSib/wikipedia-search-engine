@@ -1,14 +1,15 @@
-"""``SearchIndex`` on Elasticsearch 9 (``AsyncElasticsearch``, one client per run, created in ``host``).
+"""``SearchIndex`` на Elasticsearch 9 (``AsyncElasticsearch``, один клиент на прогон, создаётся в ``host``).
 
-Bulk: ``helpers.async_streaming_bulk`` — the client's recommended path (Context7): it splits by ``max_chunk_bytes``,
-retries only HTTP 429 with exponential backoff (back-pressure of Elasticsearch; a document with a fixed ``_id`` is
-idempotent), and with ``raise_on_error=False`` returns every per-document failure instead of losing it silently.
+Bulk: ``helpers.async_streaming_bulk`` — рекомендованный клиентом путь (Context7): дробит по ``max_chunk_bytes``,
+повторяет только HTTP 429 с экспоненциальным backoff (back-pressure Elasticsearch; документ с фиксированным ``_id``
+идемпотентен), а с ``raise_on_error=False`` возвращает каждый сбой по документу, а не теряет его молча.
 """
 
 from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
+from http import HTTPStatus
 from typing import Any
 
 from elasticsearch import ApiError, AsyncElasticsearch, NotFoundError, TransportError
@@ -23,6 +24,9 @@ from wse_indexer.domain.errors import (
 )
 from wse_indexer.domain.page import BulkFailure, BulkResult, IndexDocument
 
+_SUCCESS = range(200, 300)
+_CLIENT_ERROR = range(400, 500)
+
 
 @dataclass(frozen=True, slots=True)
 class BulkOptions:
@@ -31,7 +35,7 @@ class BulkOptions:
     initial_backoff_s: float = 2.0
     max_backoff_s: float = 60.0
     ready_timeout_s: int = 30
-    request_timeout_s: float = 60.0  # _bulk, settings and refresh: heavier than the common elasticsearch timeout
+    request_timeout_s: float = 60.0  # _bulk, settings и refresh: тяжелее общего timeout elasticsearch
 
 
 class EsSearchIndex:
@@ -40,7 +44,7 @@ class EsSearchIndex:
         self._options = options
 
     async def ping(self) -> str:
-        """Warmup: the cluster answers; returns its version."""
+        """Прогрев: кластер отвечает; возвращает его версию."""
         try:
             info = await self._es.info()
         except (TransportError, ApiError) as exc:
@@ -129,7 +133,7 @@ class EsSearchIndex:
             await heavy.indices.put_settings(index=name, settings={"index": {"refresh_interval": refresh_interval}})
             await heavy.indices.refresh(index=name)
             timeout = self._options.ready_timeout_s
-            # On timeout _cluster/health answers 408 with "timed_out": true — read it instead of raising.
+            # По timeout _cluster/health отвечает 408 с "timed_out": true — читаем его, а не бросаем исключение.
             health = await self._es.options(request_timeout=timeout + 5, ignore_status=408).cluster.health(
                 index=name, wait_for_status=wait_for_status, timeout=f"{timeout}s"
             )
@@ -146,19 +150,32 @@ class EsSearchIndex:
         return int(response["count"])
 
     async def switch_alias(self, alias: str, *, to: str, remove_from: Sequence[str]) -> None:
-        # must_exist: without it ES applies the "add" and reports a missing "remove" only in "errors" (HTTP 200),
-        # leaving the alias on two indices; with it the whole request is rejected and nothing changes.
+        # Один атомарный запрос, все remove до add:
+        # 1. remove с must_exist с каждого индекса, который видел прогон: без него ES применяет "add" и сообщает
+        #    о недостающем "remove" только в "errors" (HTTP 200), оставляя alias на двух индексах; с ним параллельное
+        #    изменение отклоняет весь запрос, и ничего не меняется.
+        # 2. remove со всех "<alias>_v*" с must_exist false (sweep): advisory lock снимается на commit, до
+        #    переключения, поэтому два прогона, которые оба не видели alias (два первых прогона), сделали бы каждый
+        #    только "add" и оставили alias на двух версиях (дубли в выдаче). Sweep держит alias ровно на одном
+        #    индексе, что бы ни видели прогоны. Выбран вместо переключения внутри транзакции с lock: гарантия живёт
+        #    в самом атомарном запросе и не зависит от сессии PostgreSQL (оборванное соединение молча снимает lock).
+        #    Если sweep ничего не нашёл, ES всё равно применяет запрос и сообщает об этом как о 404
+        #    в "action_results".
         actions: list[dict[str, Any]] = [
             {"remove": {"index": old, "alias": alias, "must_exist": True}} for old in remove_from
         ]
+        actions.append({"remove": {"index": f"{alias}_v*", "alias": alias, "must_exist": False}})
         actions.append({"add": {"index": to, "alias": alias}})
         try:
             response = await self._es.indices.update_aliases(actions=actions)
-        except ApiError as exc:  # an answer: the atomic request was not applied
-            raise AliasSwitchRejectedError(f"alias {alias} was not switched to {to}: {exc}") from exc
-        except TransportError as exc:  # no answer: it may or may not have been applied
+        except ApiError as exc:
+            if exc.status_code in _CLIENT_ERROR:  # 4xx: отклонено: атомарный запрос не применён
+                raise AliasSwitchRejectedError(f"alias {alias} was not switched to {to}: {exc}") from exc
+            # 5xx: кластер мог применить его до сбоя (например, master поздно подтвердил) — никогда не удалять
             raise SearchIndexUnavailableError(f"switch of alias {alias} to {to} has unknown outcome: {exc}") from exc
-        if response.body.get("errors"):
+        except TransportError as exc:  # нет ответа: запрос мог быть применён, а мог и нет
+            raise SearchIndexUnavailableError(f"switch of alias {alias} to {to} has unknown outcome: {exc}") from exc
+        if response.body.get("errors") and not _only_sweep_missed(response.body):
             raise SearchIndexUnavailableError(f"alias {alias} switch reported errors: {response.body}")
 
     async def delete_index(self, name: str) -> None:
@@ -168,8 +185,19 @@ class EsSearchIndex:
             raise SearchIndexUnavailableError(f"cannot delete index {name}: {exc}") from exc
 
 
+def _only_sweep_missed(body: dict[str, Any]) -> bool:
+    """``errors: true`` при переключении ожидаем, только если sweep не нашёл alias для снятия: "remove" с 404.
+    Remove с must_exist сюда дойти не может (он отклоняет весь запрос), поэтому любое другое упавшее действие
+    неожиданно."""
+    results = body.get("action_results") or []
+    failed = [r for r in results if r.get("status") not in _SUCCESS]
+    return bool(results) and all(
+        r.get("status") == HTTPStatus.NOT_FOUND and r.get("action", {}).get("type") == "remove" for r in failed
+    )
+
+
 def _failure(item: dict[str, Any]) -> BulkFailure:
-    """``{"index": {"_id": "7", "status": 400, "error": {"type": ..., "reason": ...}}}`` -> id and a short reason."""
+    """``{"index": {"_id": "7", "status": 400, "error": {"type": ..., "reason": ...}}}`` -> id и краткая причина."""
     result: dict[str, Any] = next(iter(item.values()), {}) if item else {}
     error = result.get("error") or result.get("exception") or "unknown error"
     reason = f"{error.get('type')}: {error.get('reason')}" if isinstance(error, dict) else str(error)
