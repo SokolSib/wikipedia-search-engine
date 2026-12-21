@@ -358,6 +358,37 @@
 - Худший случай задержки `/semantic` — `embedding.timeout_ms` + `search.request_timeout_ms` (0.3 + 1.0 с): общего
   дедлайна нет, лимит каждого шага — свой (бюджет урока 5 соблюдён на живых замерах, а не гарантирован).
 
+## go 6 — веб-интерфейс
+
+Анализ, макеты и выбор владельца — артефакты сессии `go-6/analysis.md` §5а, §6 (вне репозитория).
+
+### D48. `GET /suggest` в search-api (D-go6-15 A)
+- Подсказки поля поиска: статьи по префиксу заголовка (`match_bool_prefix`, `operator: and`) и «возможно, вы имели в
+  виду» (term suggester по `body`, `suggest_mode: missing`) — одним запросом к ES, без embedding-service. Исправление —
+  только когда статей нет: префикс набираемого слова не опечатка.
+- Короткий `q` (< `suggest.min_chars`) — 200 с пустым ответом, а не 422: поле спрашивает на каждый символ.
+- Слои — как у остальных эндпоинтов: `business/suggest` (тело запроса, применение исправлений, правила) →
+  `SearchIndex.suggest` → `EsSearchIndex` (общий `_run` с `search`: та же карта ошибок, timed_out и failed shards).
+
+### D49. Веб-интерфейс (D-go6-1…14)
+- Макет B «список + сравнение» в стиле Википедии: белый фон, `#3366cc`, заголовки с засечками, тема светлая / тёмная /
+  системная; свой знак «книга + лупа»; иконки Tabler (набор A). Миниатюры — MediaWiki `pageimages` одним запросом на
+  страницу, без картинки — плашка с буквой (D-go6-14 A). Сниппетов нет (контракт API не расширяли).
+- Стек: React 19, TypeScript strict, Vite 8, TanStack Query 5, CSS Modules; Vitest + Testing Library, Playwright
+  (search-api подменён `page.route`), ESLint 10 flat + typescript-eslint, Prettier.
+- UI ходит только в `/api` того же origin: nginx в compose (`proxy_pass` срезает префикс), прокси Vite в dev; CORS в
+  search-api не добавляли (D-go6-2 A). CSP пускает картинки `upload.wikimedia.org` и запросы `*.wikipedia.org`; nginx заново резолвит `search-api` (Docker DNS), заголовки безопасности — в каждом `location`.
+- Режимы: три вкладки и «Сравнить»; по умолчанию гибрид (D-go6-3 B). BM25 листается на сервере (`from/size`),
+  kNN и RRF — один запрос `k = 50` и страницы в браузере (D-go6-4 A); у гибрида рядом места в BM25 и kNN.
+  Score — сырой, с подсказкой шкалы; время — замер в браузере (D-go6-5/6).
+- Состояние поиска — в адресе (`?q=&mode=&page=`, «Назад» работает); поиск — по Enter/кнопке, подсказки — с паузой
+  150 мс (D-go6-7/8). Ошибки — по коду ответа простыми словами, `/ready` → строка статуса («поиск по смыслу недоступен —
+  работает поиск по словам»).
+- Слои фронта `app → components → hooks → api, domain` проверяет ESLint `no-restricted-imports` (D-go6-9).
+- Конфигурация — `config/web.yaml` + `web/config.schema.json`, читается при сборке, env `WEB__<SECTION>__<KEY>`
+  (D-go6-10); config-consistency знает про не-Python конфиги.
+- Не делали: журнал кликов (D-go6-12 A), сниппеты (D-go6-6), CORS.
+
 ## Инфраструктура (prep)
 
 ### Локальный стек без Docker, ES без security

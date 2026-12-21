@@ -18,9 +18,9 @@ gRPC embedding service. Python, React.
                     └─────────▲─────────┘                       ┌───────────────┐
                               │ вектор запроса                  │ Elasticsearch │
                     ┌─────────┴─────────┐   BM25 / kNN          │  wiki_pages   │
-      React UI ────►│    search-api     ├──────────────────────►└───────────────┘
+web (nginx) ─/api─►│    search-api     ├──────────────────────►└───────────────┘
                     │/search /semantic  │
-                    │     /hybrid       │
+                    │ /hybrid /suggest  │
                     └───────────────────┘
 ```
 
@@ -41,7 +41,7 @@ gRPC-сервис (встроенный inference ES запрещён).
 | ДЗ 3 | BM25 Search API — [`services/search_api`](services/search_api/README.md), качество — [`eval`](eval/README.md) | ✅ |
 | ДЗ 4 | Embedding Service — [`services/embedding_service`](services/embedding_service/README.md) | ✅ |
 | ДЗ 5 | Vector Search — `/semantic` и гибрид `/hybrid` в [`services/search_api`](services/search_api/README.md), сравнение — ниже | ✅ |
-| UI | веб-интерфейс | — |
+| UI | веб-интерфейс — [`web`](web/README.md): три режима и сравнение, подсказки `/suggest` | ✅ |
 
 ## Запуск локально
 
@@ -58,6 +58,7 @@ uv run python -m wse_embedding_service                  # gRPC :50051, в отд
 uv run python -m wse_indexer                            # индекс wiki_pages с векторами (ДЗ 2, ДЗ 4)
 uv run python -m wse_search_api                         # GET http://localhost:8000/search?q=elasticsearch (ДЗ 3), /semantic (ДЗ 5)
 uv run python -m wse_settings show --service crawler    # итоговая конфигурация и источник каждого значения
+cd web && npm ci && npm run dev                         # UI на http://localhost:5173, /api -> :8000 (Node 22.12+)
 ```
 
 ## Запуск в Docker
@@ -65,9 +66,10 @@ uv run python -m wse_settings show --service crawler    # итоговая ко�
 ```bash
 cp .env.example .env      # задать PG_PASSWORD
 docker compose up -d      # postgres, elasticsearch, embedding-service (:50051), затем one-shot migrations, crawler и indexer; search-api на :8000
+                          # веб-интерфейс — http://localhost:8080
 ```
 
-Compose публикует порты 5432, 9200, 50051 и 8000 — те же, что у локального стека и сервисов, запущенных через
+Compose публикует порты 5432, 9200, 50051, 8000 и 8080 — те же, что у локального стека и сервисов, запущенных через
 `uv run`: перед `docker compose up` остановите их (или поменяйте порты в `docker-compose.yml`).
 
 ## API
@@ -77,12 +79,16 @@ BM25 `multi_match` по `title^3`, `body^1` (+ `minimum_should_match: 75%` по 
 `GET /semantic?q=how search engines work&k=10` → `{"hits":[{"title","url","score"}]}` — вектор запроса от
 embedding-service по gRPC, kNN Elasticsearch по полю `embedding` (`num_candidates` 100 для k = 10), score по убыванию.
 `GET /hybrid?q=...&k=10` — тот же ответ, BM25 и kNN, слитые Reciprocal Rank Fusion (`rank_constant` 60).
+`GET /suggest?q=apache l` → `{"articles":[{"title","url"}],"did_you_mean"}` — подсказки поля поиска в UI: статьи по
+префиксу заголовка и исправление опечатки (`elasticsearh` → `elasticsearch`).
 Коды ошибок и debug-режим — [`services/search_api/README.md`](services/search_api/README.md); метрики качества —
 [журнал подбора](docs/tuning.md#журнал-подбора).
 
-### BM25 против kNN
+### Режимы: BM25 → kNN → гибрид
 
-Золотой набор `eval/queries.yaml` (25 запросов, v2), K = 10, 100 статей, локально:
+Те же три режима — вкладки веб-интерфейса («Ключевые слова», «По смыслу», «Гибрид») и вкладка «Сравнить» с местом
+каждой статьи в трёх списках. Золотой набор `eval/queries.yaml` (25 запросов, v2), K = 10, 100 статей, локально
+(задержка — на стороне клиента eval):
 
 | Поиск | nDCG@10 | MRR@10 | Recall@10 | P@10 | P50 / P99 мс |
 |---|---|---|---|---|---|
@@ -115,8 +121,13 @@ uv run poe unit           # без инфраструктуры
 uv run poe integration    # PostgreSQL + Elasticsearch (PG_PASSWORD) и модель в кеше HF; каждый тест — в своей одноразовой БД
 ```
 
+```bash
+cd web && npm run check   # tsc, ESLint (и правила слоёв), Prettier, Vitest, сборка
+cd web && npm run e2e     # Playwright, Chromium; search-api подменён в браузере
+```
+
 CI (GitHub Actions): статические проверки, unit + integration с PostgreSQL и Elasticsearch в service containers,
-`docker compose build`.
+job `web` (`npm run check` + e2e), `docker compose build`.
 
 ## Лицензия
 
