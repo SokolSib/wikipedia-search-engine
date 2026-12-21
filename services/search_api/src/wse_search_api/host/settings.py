@@ -16,6 +16,7 @@ from wse_search_api.domain.query import (
     FUZZINESS_PATTERN,
     MAX_BOOST,
     MAX_FUZZINESS_TERMS,
+    MAX_NUM_CANDIDATES,
     MINIMUM_SHOULD_MATCH_PATTERN,
     MultiMatchType,
     Operator,
@@ -82,6 +83,40 @@ class SearchSection(SettingsModel):
         return self
 
 
+class EmbeddingSection(SettingsModel):
+    address: str = Field(pattern=r"^[^\s:]+:[0-9]{1,5}$")  # host:port of embedding-service (config/common.yaml)
+    timeout_ms: int = Field(ge=10, le=10_000)  # deadline of the Embed call of one query (lesson 5: ~200-300 ms in all)
+    ready_timeout_ms: int = Field(ge=10, le=10_000)  # /ready: how long to wait for the channel to become READY
+    max_message_mb: int = Field(ge=1, le=64)
+
+
+class KnnSection(SettingsModel):
+    default_k: int = Field(ge=1, le=100)
+    max_k: int = Field(ge=1, le=100)
+    num_candidates_factor: int = Field(ge=1, le=100)
+    min_num_candidates: int = Field(ge=1, le=MAX_NUM_CANDIDATES)
+    similarity: float | None = Field(ge=-1, le=1)  # minimum raw cosine; null = off (D-go5-7 A)
+
+    @model_validator(mode="after")
+    def _bounds(self) -> Self:
+        if self.default_k > self.max_k:
+            raise ValueError(f"default_k ({self.default_k}) must not exceed max_k ({self.max_k})")
+        return self
+
+
+class HybridSection(SettingsModel):
+    rank_constant: int = Field(ge=1, le=1000)
+    window: int = Field(ge=1, le=200)
+    bm25_weight: float = Field(ge=0, le=MAX_BOOST)
+    knn_weight: float = Field(ge=0, le=MAX_BOOST)
+
+    @model_validator(mode="after")
+    def _some_weight(self) -> Self:
+        if self.bm25_weight == 0 and self.knn_weight == 0:
+            raise ValueError("bm25_weight and knn_weight must not both be 0")
+        return self
+
+
 class DebugSection(SettingsModel):
     allow_param_overrides: bool
 
@@ -95,4 +130,13 @@ class SearchApiSettings(SettingsModel):
     paging: PagingSection
     query: QuerySection
     search: SearchSection
+    embedding: EmbeddingSection
+    knn: KnnSection
+    hybrid: HybridSection
     debug: DebugSection
+
+    @model_validator(mode="after")
+    def _window_covers_k(self) -> Self:
+        if self.hybrid.window < self.knn.max_k:
+            raise ValueError(f"hybrid.window ({self.hybrid.window}) must not be below knn.max_k ({self.knn.max_k})")
+        return self

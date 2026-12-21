@@ -19,6 +19,7 @@ ALIAS = "wiki_pages"
 SCHEMA_VERSION = 2  # 1: go 2 (text fields); 2: go 4 (+ embedding)
 FIELDS = ("id", "url", "title", "body", "embedding")
 EMBEDDING_DIMS = 384  # all-MiniLM-L6-v2 (assignment)
+EMBEDDING_FIELD = "embedding"  # dense_vector of the page; search-api runs kNN on it (go 5)
 HNSW_TYPES = frozenset({"hnsw", "int8_hnsw", "int4_hnsw", "bbq_hnsw"})
 TEXT_ANALYZER = "wse_text"  # custom analyzer, declared only when the built-in one is not enough
 

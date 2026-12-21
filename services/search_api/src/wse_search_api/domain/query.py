@@ -48,3 +48,45 @@ class SearchQuery:
     size: int
     params: Bm25Params
     explain: bool = False
+
+
+# Elasticsearch: num_candidates <= 10 000, and >= k.
+MAX_NUM_CANDIDATES = 10_000
+
+
+@dataclass(frozen=True, slots=True)
+class KnnParams:
+    """kNN knobs (``config/search-api.yaml``, section knn; D-go5-3 A, D-go5-7 A).
+
+    ``num_candidates = min(10 000, max(min_num_candidates, k * num_candidates_factor))`` — the assignment example (k 10
+    -> 100). ``num_candidates`` > 0 overrides the formula (debug, eval). ``similarity`` is the minimum raw cosine
+    (-1..1, the Elasticsearch ``knn.similarity``), None = off.
+    """
+
+    num_candidates_factor: int = 10
+    min_num_candidates: int = 100
+    num_candidates: int = 0
+    similarity: float | None = None
+
+    def candidates_for(self, k: int) -> int:
+        if self.num_candidates:
+            return self.num_candidates
+        return min(MAX_NUM_CANDIDATES, max(self.min_num_candidates, k * self.num_candidates_factor))
+
+
+@dataclass(frozen=True, slots=True)
+class HybridParams:
+    """Reciprocal rank fusion in search-api (D-go5-6 B; RRF of Elasticsearch needs a paid license):
+    ``score = Σ weight_i / (rank_constant + rank_i)`` over the BM25 and the kNN top ``window``, ranks from 1."""
+
+    rank_constant: int = 60
+    window: int = 50
+    bm25_weight: float = 1.0
+    knn_weight: float = 1.0
+
+
+@dataclass(frozen=True, slots=True)
+class SemanticQuery:
+    text: str  # normalized, non-empty
+    k: int
+    params: KnnParams

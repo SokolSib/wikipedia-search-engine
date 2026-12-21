@@ -20,7 +20,7 @@ from wse_common.logging import configure_logging
 from wse_settings import ConfigError, load_settings, log_snapshot
 
 from wse_search_api.api.application import create_api
-from wse_search_api.host.container import build_search_service
+from wse_search_api.host.container import build_services
 from wse_search_api.host.settings import SERVICE_NAME, SearchApiSettings
 
 _log = logging.getLogger("wse_search_api")
@@ -39,7 +39,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     configure_logging(settings.logging)
     log_snapshot(_log, loaded)
 
-    app = create_api(lambda: build_search_service(settings), version=version("wse-search-api"))
+    app = create_api(lambda: build_services(settings), version=version("wse-search-api"))
     config = uvicorn.Config(
         app,
         host=settings.server.host,

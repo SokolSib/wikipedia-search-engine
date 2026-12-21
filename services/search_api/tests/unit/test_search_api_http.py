@@ -6,7 +6,7 @@ from collections.abc import Iterator
 
 import pytest
 from fastapi.testclient import TestClient
-from search_api_fakes import FakeSearchIndex, hit, lifespan_of, service
+from search_api_fakes import FakeSearchIndex, hit, lifespan_of, services
 from wse_search_api.api.application import create_api
 from wse_search_api.domain.errors import (
     IndexUnavailableError,
@@ -26,7 +26,7 @@ def index() -> FakeSearchIndex:
 
 
 def client_for(index: FakeSearchIndex, *, debug: bool = False) -> Iterator[TestClient]:
-    with TestClient(create_api(lifespan_of(service(index, debug=debug)), version="test")) as client:
+    with TestClient(create_api(lifespan_of(services(index, debug=debug)), version="test")) as client:
         yield client
 
 
@@ -159,7 +159,7 @@ def test_wrong_method_is_405_with_allow(client: TestClient) -> None:
 
 def test_unexpected_error_is_500_without_details(index: FakeSearchIndex) -> None:
     index.error = RuntimeError("secret internals")
-    app = create_api(lifespan_of(service(index)), version="test")
+    app = create_api(lifespan_of(services(index)), version="test")
     with TestClient(app, raise_server_exceptions=False) as client:
         response = client.get("/search", params={"q": "x"})
     assert response.status_code == 500

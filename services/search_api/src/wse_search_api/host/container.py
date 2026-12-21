@@ -1,8 +1,11 @@
 """Composition root: the only place that knows the implementations and wires them (architecture.md §4, host).
 
-Lifetime: one Elasticsearch client per process (connection pool), closed on shutdown.
+Lifetime: one Elasticsearch client (connection pool) and one gRPC channel to embedding-service per process, closed on
+shutdown.
 Warmup: Elasticsearch must answer, otherwise the service does not start. A missing alias does not stop the start
 (the indexer may still be running in docker compose): ``/ready`` reports it and ``/search`` answers 503 (D-go3-5 B).
+embedding-service is not waited for either (D-go5-5 B): ``/ready`` and ``/semantic``/``/hybrid`` report it, ``/search``
+works without it.
 """
 
 from __future__ import annotations
@@ -12,11 +15,18 @@ from collections.abc import AsyncIterator
 from contextlib import AsyncExitStack, asynccontextmanager
 
 from elasticsearch import AsyncElasticsearch
+from wse_contracts.embedding.client import EmbeddingServiceClient, open_channel
+from wse_contracts.index_schema import EMBEDDING_DIMS
 
+from wse_search_api.api.application import Services
+from wse_search_api.business.health.readiness_service import WikiReadinessService
+from wse_search_api.business.hybrid.hybrid_service import HybridDefaults, WikiHybridService
 from wse_search_api.business.search.search_service import SearchLimits, WikiSearchService
-from wse_search_api.domain.query import Bm25Params
+from wse_search_api.business.semantic.semantic_service import RankedLimits, WikiSemanticService
+from wse_search_api.domain.query import Bm25Params, HybridParams, KnnParams
 from wse_search_api.host.settings import SearchApiSettings
 from wse_search_api.integration.elasticsearch.search_index import EsSearchIndex
+from wse_search_api.integration.embedding.grpc_client import GrpcQueryEmbedder
 
 _log = logging.getLogger(__name__)
 
@@ -47,8 +57,37 @@ def search_limits(settings: SearchApiSettings) -> SearchLimits:
     )
 
 
+def knn_defaults(settings: SearchApiSettings) -> KnnParams:
+    knn = settings.knn
+    return KnnParams(
+        num_candidates_factor=knn.num_candidates_factor,
+        min_num_candidates=knn.min_num_candidates,
+        similarity=knn.similarity,
+    )
+
+
+def hybrid_defaults(settings: SearchApiSettings) -> HybridParams:
+    hybrid = settings.hybrid
+    return HybridParams(
+        rank_constant=hybrid.rank_constant,
+        window=hybrid.window,
+        bm25_weight=hybrid.bm25_weight,
+        knn_weight=hybrid.knn_weight,
+    )
+
+
+def ranked_limits(settings: SearchApiSettings) -> RankedLimits:
+    return RankedLimits(
+        max_query_chars=settings.query.max_len,
+        max_query_terms=settings.query.max_terms,
+        default_k=settings.knn.default_k,
+        max_k=settings.knn.max_k,
+        timeout_ms=settings.search.timeout_ms,
+    )
+
+
 @asynccontextmanager
-async def build_search_service(settings: SearchApiSettings) -> AsyncIterator[WikiSearchService]:
+async def build_services(settings: SearchApiSettings) -> AsyncIterator[Services]:
     async with AsyncExitStack() as stack:
         client = AsyncElasticsearch(
             settings.elasticsearch.url,
@@ -61,17 +100,41 @@ async def build_search_service(settings: SearchApiSettings) -> AsyncIterator[Wik
             client, alias=settings.index.alias, request_timeout_s=settings.search.request_timeout_ms / 1000
         )
         version = await index.ping()  # warmup: raises SearchUnavailableError, the start fails
-        service = WikiSearchService(
-            index,
-            limits=search_limits(settings),
-            defaults=bm25_defaults(settings),
-            allow_param_overrides=settings.debug.allow_param_overrides,
+        embedding = settings.embedding
+        channel = open_channel(embedding.address, max_message_mb=embedding.max_message_mb)
+        stack.push_async_callback(channel.close)
+        embedder = GrpcQueryEmbedder(
+            EmbeddingServiceClient(channel, address=embedding.address, timeout_s=embedding.timeout_ms / 1000),
+            dims=EMBEDDING_DIMS,
+            ready_timeout_s=embedding.ready_timeout_ms / 1000,
         )
-        readiness = await service.readiness()
+        allow = settings.debug.allow_param_overrides
+        bm25 = bm25_defaults(settings)
+        knn = knn_defaults(settings)
+        services = Services(
+            search=WikiSearchService(index, limits=search_limits(settings), defaults=bm25, allow_param_overrides=allow),
+            semantic=WikiSemanticService(
+                index, embedder, limits=ranked_limits(settings), defaults=knn, allow_param_overrides=allow
+            ),
+            hybrid=WikiHybridService(
+                index,
+                embedder,
+                limits=ranked_limits(settings),
+                defaults=HybridDefaults(bm25=bm25, knn=knn, hybrid=hybrid_defaults(settings)),
+                allow_param_overrides=allow,
+            ),
+            readiness=WikiReadinessService(index, embedder),
+        )
+        readiness = await services.readiness.readiness()
         _log.info(
             "search-api ready" if readiness.ready else "search-api started, not ready",
-            extra={"elasticsearch_version": version, "alias": index.alias, "checks": readiness.checks},
+            extra={
+                "elasticsearch_version": version,
+                "alias": index.alias,
+                "embedding": embedding.address,
+                "checks": readiness.checks,
+            },
         )
-        if settings.debug.allow_param_overrides:
-            _log.warning("debug.allow_param_overrides is on: BM25 parameters and explain are accepted in requests")
-        yield service
+        if allow:
+            _log.warning("debug.allow_param_overrides is on: search parameters and explain are accepted in requests")
+        yield services

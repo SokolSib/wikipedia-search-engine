@@ -1,8 +1,10 @@
 # Golden set (rules: eval/README.md). Judged by Claude by the owner's decision (go 3, D-go3-9 C), 2026-12-21.
 # Pool: union of the top-20 of baseline, fuzziness=AUTO, operator=and, analyzer english, strict body cleaning.
+# Version 2 (go 5, D-go5-8 A): + top-20 of /semantic, /hybrid and /hybrid without minimum_should_match; only articles
+# none of the BM25 configurations had shown were judged anew (220, 8 graded 1); disputed q02, q06, q24 revised.
 # Grades: 2 — about the subject of the query; 1 — substantially about it; absent — not relevant.
 # kind: nav (article name) | info (question) | multi (several terms) | typo | hw (example of the assignment)
-version: 1
+version: 2
 queries:
   - id: q01
     text: elasticsearch
@@ -12,8 +14,9 @@ queries:
   - id: q02
     text: distributed systems
     kind: hw
-    # The corpus has no "Distributed computing" (example of the assignment); these are about distributed data systems.
-    judgments: {Distributed_transaction: 2, Shard_(database_architecture): 2, NoSQL: 1, Elasticsearch: 1, CrateDB: 1, Multitenancy: 1}
+    # The corpus has no "Distributed computing" (example of the assignment); these are parts of the subject, not about
+    # it: graded 1 (v2; v1 had 2 for the first two — disputed since the go 3 deep review).
+    judgments: {Distributed_transaction: 1, Shard_(database_architecture): 1, NoSQL: 1, Elasticsearch: 1, CrateDB: 1, Multitenancy: 1}
 
   - id: q03
     text: how search engines work
@@ -26,11 +29,12 @@ queries:
       Full-text_search: 1
       Apache_Lucene: 1
       Elasticsearch: 1
+      OpenSearch_(software): 1  # v2: a search engine like Elasticsearch and Lucene (kNN pool)
 
   - id: q04
     text: apache lucene
     kind: nav
-    judgments: {Apache_Lucene: 2, Elasticsearch: 1, OpenSearch_(software): 1, CrateDB: 1, Full-text_search: 1}
+    judgments: {Apache_Lucene: 2, Elasticsearch: 1, OpenSearch_(software): 1, CrateDB: 1, Full-text_search: 1, Search_engine_indexing: 1}
 
   - id: q05
     text: kibana
@@ -40,7 +44,20 @@ queries:
   - id: q06
     text: who wrote the first computer program
     kind: info
-    judgments: {Ada_Lovelace: 2, Analytical_engine: 1, Charles_Babbage: 1, Bernoulli_number: 1, Computer_programming: 1}
+    # v2: the first programs of other machines are substantially about the question (disputed since the go 3 deep
+    # review: Plankalkül, Konrad Zuse, ENIAC; the ENIAC programmers came with the kNN pool).
+    judgments:
+      Ada_Lovelace: 2
+      Analytical_engine: 1
+      Charles_Babbage: 1
+      Bernoulli_number: 1
+      Computer_programming: 1
+      Plankalkül: 1
+      Konrad_Zuse: 1
+      ENIAC: 1
+      Jean_Bartik: 1
+      Frances_Spence: 1
+      Kathleen_Antonelli: 1
 
   - id: q07
     text: open source license
@@ -90,7 +107,7 @@ queries:
   - id: q13
     text: nosql database
     kind: multi
-    judgments: {NoSQL: 2, CrateDB: 1, Shard_(database_architecture): 1, DB-Engines_ranking: 1, Elasticsearch: 1}
+    judgments: {NoSQL: 2, CrateDB: 1, Shard_(database_architecture): 1, DB-Engines_ranking: 1, Elasticsearch: 1, OpenSearch_(software): 1}
 
   - id: q14
     text: shard database
@@ -167,6 +184,7 @@ queries:
       Autodidacticism: 1
       Computer_science: 1
       Software_engineering: 1
+      Software_development: 1  # v2: disputed since the go 3 deep review (what a programmer does)
 
   - id: q25
     text: konrad zuse programming language

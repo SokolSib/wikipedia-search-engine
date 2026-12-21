@@ -1,4 +1,5 @@
-"""``GrpcEmbeddingClient`` against an in-process fake embedding-service: the contract, errors, deadlines, readiness."""
+"""Indexer adapter of the shared embedding client: contract errors become indexer domain errors (D-go5-4 B).
+The client itself is tested in ``libs/contracts/tests/unit/test_contracts_embedding_client.py``."""
 
 from __future__ import annotations
 
@@ -6,7 +7,8 @@ from collections.abc import AsyncIterator
 
 import grpc
 import pytest
-from fakes import EmbeddingServerBehaviour, fake_embedding_server, fake_vector
+from embedding_server_fakes import EmbeddingServerBehaviour, fake_embedding_server, fake_vector
+from wse_contracts.embedding.client import open_channel
 from wse_indexer.domain.errors import EmbeddingError, EmbeddingUnavailableError
 from wse_indexer.integration.embedding.grpc_client import GrpcEmbeddingClient
 
@@ -18,20 +20,14 @@ def behaviour() -> EmbeddingServerBehaviour:
 
 @pytest.fixture
 async def client(behaviour: EmbeddingServerBehaviour) -> AsyncIterator[GrpcEmbeddingClient]:
-    async with fake_embedding_server(behaviour) as address, grpc.aio.insecure_channel(address) as channel:
+    async with fake_embedding_server(behaviour) as address, open_channel(address, max_message_mb=4) as channel:
         yield GrpcEmbeddingClient(channel, address=address, timeout_s=0.5)
 
 
-async def test_embed_sends_the_text_and_returns_the_vector(
-    client: GrpcEmbeddingClient, behaviour: EmbeddingServerBehaviour
-) -> None:
+async def test_embed_returns_the_vector(client: GrpcEmbeddingClient) -> None:
     await client.wait_ready(5)
 
-    vector = await client.embed("Elasticsearch. Elasticsearch is a search engine")
-
-    assert behaviour.texts == ["Elasticsearch. Elasticsearch is a search engine"]
-    assert list(vector) == pytest.approx(fake_vector("Elasticsearch. Elasticsearch is a search engine"))
-    assert len(vector) == 384
+    assert list(await client.embed("Elasticsearch")) == pytest.approx(fake_vector("Elasticsearch"))
 
 
 @pytest.mark.parametrize(
@@ -51,18 +47,15 @@ async def test_status_codes_become_indexer_errors(
         await client.embed("text")
 
 
-async def test_a_slow_answer_hits_the_deadline_without_retries(
-    client: GrpcEmbeddingClient, behaviour: EmbeddingServerBehaviour
-) -> None:
+async def test_deadline_is_unavailable(client: GrpcEmbeddingClient, behaviour: EmbeddingServerBehaviour) -> None:
     behaviour.delay_s = 2
 
     with pytest.raises(EmbeddingUnavailableError, match="DEADLINE_EXCEEDED"):
         await client.embed("text")
-    assert len(behaviour.texts) == 1  # no retry between services
 
 
 async def test_nobody_listening_is_not_ready_in_time() -> None:
-    async with grpc.aio.insecure_channel("127.0.0.1:1") as channel:
+    async with open_channel("127.0.0.1:1", max_message_mb=4) as channel:
         client = GrpcEmbeddingClient(channel, address="127.0.0.1:1", timeout_s=0.5)
 
         with pytest.raises(EmbeddingUnavailableError, match=r"not ready after 0\.3 s"):

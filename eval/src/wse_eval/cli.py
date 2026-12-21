@@ -1,7 +1,8 @@
 """``python -m wse_eval`` — evaluate search quality against a running search-api.
 
-    run   — metrics of the golden set for one configuration (defaults of the service + ``--param key=value``)
-    pool  — union of the top ``--depth`` hits of several configurations per query: candidates for judging
+    run   — metrics of the golden set for one configuration (``--endpoint``, defaults of the service + ``--param``)
+    pool  — union of the top ``--depth`` hits of several configurations per query: candidates for judging;
+            a configuration may name its endpoint: ``--param-set "endpoint=semantic"``
 
 Exit codes: 0 — done; 1 — search-api unreachable or answered with an error; 2 — bad arguments or golden set.
 """
@@ -18,7 +19,7 @@ import httpx
 import yaml
 
 from wse_eval.golden import load_golden
-from wse_eval.runner import EvalReport, run_eval, search
+from wse_eval.runner import ENDPOINTS, EvalReport, run_eval, search
 
 DEFAULT_QUERIES = Path("eval/queries.yaml")
 
@@ -35,7 +36,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         with httpx.Client(base_url=args.api, timeout=args.timeout) as client:
             if args.command == "run":
-                report = run_eval(client, queries, params=params, k=args.k, repeat=args.repeat, label=args.label)
+                report = run_eval(
+                    client,
+                    queries,
+                    params=params,
+                    k=args.k,
+                    repeat=args.repeat,
+                    label=args.label,
+                    endpoint=args.endpoint,
+                )
                 _print_report(report, per_query=args.per_query)
                 if args.out:
                     args.out.parent.mkdir(parents=True, exist_ok=True)
@@ -45,7 +54,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                 for query in queries:
                     found: dict[str, None] = {}
                     for params_set in params_sets:
-                        ranked, _ = search(client, query.text, size=args.depth, params=params_set)
+                        overrides = dict(params_set)
+                        endpoint = overrides.pop("endpoint", "search")
+                        ranked, _ = search(client, query.text, size=args.depth, params=overrides, endpoint=endpoint)
                         found.update(dict.fromkeys(ranked))
                     pool[query.id] = list(found)
                 print(yaml.safe_dump(pool, allow_unicode=True, sort_keys=False))
@@ -64,7 +75,8 @@ def _parser() -> argparse.ArgumentParser:
         command.add_argument("--queries", type=Path, default=DEFAULT_QUERIES, help="golden set YAML")
         command.add_argument("--timeout", type=float, default=10.0, help="HTTP timeout, s")
     run = sub.choices["run"]
-    run.add_argument("--param", action="append", help="BM25 override key=value (needs debug mode), repeatable")
+    run.add_argument("--endpoint", choices=ENDPOINTS, default="search", help="search (BM25), semantic (kNN), hybrid")
+    run.add_argument("--param", action="append", help="override key=value (needs debug mode), repeatable")
     run.add_argument(
         "--k", type=int, default=10, choices=range(1, 51), metavar="1..50", help="cutoff (search-api max page)"
     )
@@ -104,7 +116,7 @@ def _print_report(report: EvalReport, *, per_query: bool) -> None:
     print(f"| config | nDCG@{k} | MRR@{k} | Recall@{k} | P@{k} | P50 ms | P99 ms | stable |")
     print("|---|---|---|---|---|---|---|---|")
     print(
-        f"| {report.label or _describe(report.params)} | {s.ndcg:.3f} | {s.mrr:.3f} | {s.recall:.3f} | "
+        f"| {report.label or _describe(report.endpoint, report.params)} | {s.ndcg:.3f} | {s.mrr:.3f} | {s.recall:.3f} | "
         f"{s.precision:.3f} | {report.p50_ms:.1f} | {report.p99_ms:.1f} | {'yes' if report.stable else 'NO'} |"
     )
     if per_query:
@@ -118,14 +130,15 @@ def _print_report(report: EvalReport, *, per_query: bool) -> None:
             )
 
 
-def _describe(params: dict[str, str]) -> str:
-    return ", ".join(f"{key}={value}" for key, value in params.items()) or "defaults"
+def _describe(endpoint: str, params: dict[str, str]) -> str:
+    return f"{endpoint}: " + (", ".join(f"{key}={value}" for key, value in params.items()) or "defaults")
 
 
 def _report_json(report: EvalReport) -> dict[str, object]:
     s = report.summary
     return {
         "label": report.label,
+        "endpoint": report.endpoint,
         "params": report.params,
         "k": report.k,
         "summary": {"ndcg": s.ndcg, "mrr": s.mrr, "recall": s.recall, "precision": s.precision},

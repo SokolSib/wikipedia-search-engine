@@ -73,4 +73,8 @@ def test_slug() -> None:
 def test_golden_set_is_valid() -> None:
     queries = load_golden(GOLDEN)
     assert len(queries) >= 20
-    assert all(any(grade == 2 for grade in q.judgments.values()) for q in queries)
+    # eval/README.md: every query has at least one article graded >= 1. A 2 needs an article about the subject: the
+    # corpus has none for q02 "distributed systems" (assignment example, v2 regrading, D-go5-8 A).
+    assert all(any(grade >= 1 for grade in q.judgments.values()) for q in queries)
+    without_subject = {q.id for q in queries if 2 not in q.judgments.values()}
+    assert without_subject == {"q02"}

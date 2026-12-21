@@ -6,22 +6,24 @@ Elasticsearch, with an error ``api`` turns into 422/400 (analysis D-go3-2).
 
 from __future__ import annotations
 
-import dataclasses
 import logging
 import time
-import typing
 from dataclasses import dataclass
 
-from wse_search_api.business.search.normalizer import count_terms, normalize_query
 from wse_search_api.business.search.query_builder import build_search_body
+from wse_search_api.business.search.validation import (
+    check_debug_allowed,
+    split_overrides,
+    validated_text,
+    with_overrides,
+)
 from wse_search_api.domain.errors import InvalidQueryError, ResultWindowExceededError
 from wse_search_api.domain.query import Bm25Params, SearchQuery
-from wse_search_api.domain.result import Readiness, SearchResult
+from wse_search_api.domain.result import SearchResult
 from wse_search_api.integration.abstractions import SearchIndex
 
 _log = logging.getLogger(__name__)
-_LOGGED_QUERY_CHARS = 100
-_PARAM_TYPES: dict[str, type] = typing.get_type_hints(Bm25Params)  # name -> float | int | str | enum
+LOGGED_QUERY_CHARS = 100
 
 
 @dataclass(frozen=True, slots=True)
@@ -63,7 +65,7 @@ class WikiSearchService:
         _log.info(
             "search",
             extra={
-                "q": query.text[:_LOGGED_QUERY_CHARS],
+                "q": query.text[:LOGGED_QUERY_CHARS],
                 "from": query.offset,
                 "size": query.size,
                 "hits": len(result.hits),
@@ -75,22 +77,12 @@ class WikiSearchService:
         )
         return result
 
-    async def readiness(self) -> Readiness:
-        return await self._index.readiness()
-
     def _validate(
         self, text: str, *, offset: int, size: int | None, overrides: dict[str, object], explain: bool
     ) -> SearchQuery:
         limits = self._limits
-        if (overrides or explain) and not self._allow_overrides:
-            raise InvalidQueryError("debug parameters are disabled (debug.allow_param_overrides: false)")
-        normalized = normalize_query(text)
-        if not normalized:
-            raise InvalidQueryError("q must contain at least one non-space character")
-        if len(normalized) > limits.max_query_chars:
-            raise InvalidQueryError(f"q is longer than {limits.max_query_chars} characters")
-        if (terms := count_terms(normalized)) > limits.max_query_terms:
-            raise InvalidQueryError(f"q has {terms} terms, at most {limits.max_query_terms} are allowed")
+        check_debug_allowed(requested=bool(overrides or explain), allowed=self._allow_overrides)
+        normalized = validated_text(text, max_chars=limits.max_query_chars, max_terms=limits.max_query_terms)
         if offset < 0:
             raise InvalidQueryError("from must be >= 0")
         page_size = limits.default_size if size is None else size
@@ -100,25 +92,6 @@ class WikiSearchService:
             raise ResultWindowExceededError(
                 f"from + size must not exceed {limits.max_window} (got {offset + page_size})"
             )
-        params = dataclasses.replace(self._defaults, **_typed(overrides)) if overrides else self._defaults
+        (bm25,) = split_overrides(overrides, Bm25Params)
+        params = with_overrides(self._defaults, bm25) if bm25 else self._defaults
         return SearchQuery(text=normalized, offset=offset, size=page_size, params=params, explain=explain)
-
-
-def _typed(overrides: dict[str, object]) -> dict[str, typing.Any]:
-    """Coerces override values to the ``Bm25Params`` field types: a plain ``"and"`` must become ``Operator.AND``.
-
-    The HTTP layer already parses them; this keeps the service safe for any caller of the ``SearchService`` protocol.
-    Bounds are checked by the callers (API query constraints, settings schema).
-    """
-    if unknown := sorted(set(overrides) - set(_PARAM_TYPES)):
-        raise InvalidQueryError(f"unknown BM25 parameters: {', '.join(unknown)}")
-    typed: dict[str, typing.Any] = {}
-    for name, value in overrides.items():
-        kind = _PARAM_TYPES[name]
-        if isinstance(value, bool) or not isinstance(value, (str, int, float)):
-            raise InvalidQueryError(f"invalid value for {name}: {value!r}")
-        try:
-            typed[name] = kind(value)
-        except ValueError as exc:
-            raise InvalidQueryError(f"invalid value for {name}: {value!r}") from exc
-    return typed

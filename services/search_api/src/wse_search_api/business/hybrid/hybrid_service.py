@@ -1,0 +1,130 @@
+"""Hybrid search (lesson 6, bonus D-go5-6 B): BM25 and kNN in parallel, fused by reciprocal rank fusion.
+
+Both branches take their top ``hybrid.window`` hits: BM25 with the defaults of ``/search`` (``bm25.*``), kNN with the
+defaults of ``/semantic`` (``knn.*``). The query vector is computed while BM25 runs, so the embedding time hides behind
+it. A failure of either branch fails the request (503/504/502): a client asking for hybrid does not silently get BM25.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import time
+from dataclasses import dataclass
+
+from wse_search_api.business.hybrid.rrf import Ranking, fuse
+from wse_search_api.business.search.query_builder import build_search_body
+from wse_search_api.business.search.search_service import LOGGED_QUERY_CHARS
+from wse_search_api.business.search.validation import (
+    check_debug_allowed,
+    split_overrides,
+    validated_text,
+    with_overrides,
+)
+from wse_search_api.business.semantic.knn_query_builder import build_knn_body
+from wse_search_api.business.semantic.semantic_service import RankedLimits, check_candidates, validated_k
+from wse_search_api.domain.errors import InvalidQueryError
+from wse_search_api.domain.query import Bm25Params, HybridParams, KnnParams, SearchQuery
+from wse_search_api.domain.result import RankedResult, SearchPage
+from wse_search_api.integration.abstractions import EmbeddingClient, SearchIndex
+
+_log = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True, slots=True)
+class HybridDefaults:
+    bm25: Bm25Params
+    knn: KnnParams
+    hybrid: HybridParams
+
+
+@dataclass(frozen=True, slots=True)
+class _HybridQuery:
+    text: str
+    k: int
+    bm25: Bm25Params
+    knn: KnnParams
+    hybrid: HybridParams
+
+
+class WikiHybridService:
+    def __init__(
+        self,
+        index: SearchIndex,
+        embedder: EmbeddingClient,
+        *,
+        limits: RankedLimits,
+        defaults: HybridDefaults,
+        allow_param_overrides: bool,
+    ) -> None:
+        self._index = index
+        self._embedder = embedder
+        self._limits = limits
+        self._defaults = defaults
+        self._allow_overrides = allow_param_overrides
+
+    async def hybrid(self, text: str, *, k: int | None, overrides: dict[str, object] | None = None) -> RankedResult:
+        started = time.perf_counter()
+        query = self._validate(text, k=k, overrides=overrides or {})
+        window = query.hybrid.window
+        timeout_ms = self._limits.timeout_ms
+        lexical_body = build_search_body(
+            SearchQuery(text=query.text, offset=0, size=window, params=query.bm25), timeout_ms=timeout_ms
+        )
+
+        async def semantic() -> SearchPage:
+            vector = await self._embedder.embed(query.text)
+            return await self._index.search(build_knn_body(vector, k=window, params=query.knn, timeout_ms=timeout_ms))
+
+        try:
+            async with asyncio.TaskGroup() as group:  # the first failure cancels the other branch
+                lexical_task = group.create_task(self._index.search(lexical_body))
+                semantic_task = group.create_task(semantic())
+        except ExceptionGroup as failed:
+            # api maps one domain error to one status; the group would become a 500. The first failure is the cause
+            # (the other branch was cancelled), its own traceback is kept on the exception.
+            raise failed.exceptions[0] from None
+        lexical, semantic_page = lexical_task.result(), semantic_task.result()
+        hits = fuse(
+            [
+                Ranking(lexical.hits, query.hybrid.bm25_weight),
+                Ranking(semantic_page.hits, query.hybrid.knn_weight),
+            ],
+            rank_constant=query.hybrid.rank_constant,
+            limit=query.k,
+        )
+        _log.info(
+            "hybrid",
+            extra={
+                "q": query.text[:LOGGED_QUERY_CHARS],
+                "k": query.k,
+                "window": window,
+                "bm25_hits": len(lexical.hits),
+                "knn_hits": len(semantic_page.hits),
+                "hits": len(hits),
+                "took_ms": round((time.perf_counter() - started) * 1000, 1),
+                "overrides": sorted(overrides) if overrides else None,
+            },
+        )
+        return RankedResult(hits=hits, k=query.k)
+
+    def _validate(self, text: str, *, k: int | None, overrides: dict[str, object]) -> _HybridQuery:
+        limits = self._limits
+        check_debug_allowed(requested=bool(overrides), allowed=self._allow_overrides)
+        normalized = validated_text(text, max_chars=limits.max_query_chars, max_terms=limits.max_query_terms)
+        size = validated_k(k, limits)
+        bm25, knn, hybrid = split_overrides(overrides, Bm25Params, KnnParams, HybridParams)
+        defaults = self._defaults
+        query = _HybridQuery(
+            text=normalized,
+            k=size,
+            bm25=with_overrides(defaults.bm25, bm25) if bm25 else defaults.bm25,
+            knn=with_overrides(defaults.knn, knn) if knn else defaults.knn,
+            hybrid=with_overrides(defaults.hybrid, hybrid) if hybrid else defaults.hybrid,
+        )
+        if query.hybrid.window < size:
+            raise InvalidQueryError(f"window ({query.hybrid.window}) must not be below k ({size})")
+        if query.hybrid.bm25_weight == 0 and query.hybrid.knn_weight == 0:
+            raise InvalidQueryError("bm25_weight and knn_weight must not both be 0")
+        check_candidates(query.knn, query.hybrid.window, bound="window")
+        return query

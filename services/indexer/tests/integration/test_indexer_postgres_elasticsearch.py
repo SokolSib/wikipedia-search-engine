@@ -17,7 +17,8 @@ import grpc
 import psycopg
 import pytest
 from elasticsearch import AsyncElasticsearch, Elasticsearch
-from fakes import EmbeddingServerBehaviour, fake_embedding_server, fake_vector, html
+from embedding_server_fakes import EmbeddingServerBehaviour, fake_embedding_server, fake_vector
+from fakes import html
 from wse_common.db import make_conninfo
 from wse_contracts.index_schema import SCHEMA_VERSION, IndexOptions
 from wse_indexer.domain.errors import (
