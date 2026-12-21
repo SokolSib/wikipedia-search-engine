@@ -88,6 +88,7 @@ services:
       elasticsearch:
         condition: service_healthy   # not the indexer: until the alias exists /ready = 503, /search = 503 index_unavailable
     restart: unless-stopped          # long-lived; healthcheck GET /health from the Dockerfile
+    stop_grace_period: 15s           # > server.graceful_shutdown_s (10) + closing the ES client, before SIGKILL
 
 volumes:
   pgdata:

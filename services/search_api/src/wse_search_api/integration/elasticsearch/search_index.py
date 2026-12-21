@@ -11,6 +11,7 @@ Counting exactly costs a full pass over the matches, not worth it for a search p
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Mapping
 from typing import Any
 
@@ -29,6 +30,7 @@ from wse_search_api.domain.result import Readiness, SearchHit, SearchPage
 _CLIENT_ARGUMENTS = {"from": "from_", "_source": "source"}
 # Elasticsearch is overloaded (rejected execution, circuit breaker) or not ready: retryable, not a bad request.
 _UNAVAILABLE_STATUSES = frozenset({429, 503})
+_log = logging.getLogger(__name__)
 
 
 class EsSearchIndex:
@@ -58,13 +60,17 @@ class EsSearchIndex:
         except NotFoundError as exc:
             raise IndexUnavailableError(f"index '{self._alias}' does not exist: run the indexer") from exc
         except ConnectionTimeout as exc:
+            # Also a connect timeout or a wait for a free pooled connection: the client cannot tell them apart.
+            _log.warning("elasticsearch timeout", extra={"error": str(exc)})
             raise SearchTimeoutError(f"Elasticsearch did not answer in {self._request_timeout_s:g} s") from exc
         except TransportError as exc:
-            raise SearchUnavailableError(f"Elasticsearch is unreachable: {exc}") from exc
+            _log.warning("elasticsearch unreachable", extra={"error": str(exc)})  # may name hosts: log, not client
+            raise SearchUnavailableError("Elasticsearch is unreachable") from exc
         except ApiError as exc:
+            _log.warning("elasticsearch error", extra={"status": exc.meta.status, "error": str(exc)})
             if exc.meta.status in _UNAVAILABLE_STATUSES:
-                raise SearchUnavailableError(f"Elasticsearch is overloaded: {exc.meta.status} {exc.message}") from exc
-            raise SearchBackendError(f"Elasticsearch rejected the search: {exc.meta.status} {exc.message}") from exc
+                raise SearchUnavailableError(f"Elasticsearch is overloaded ({exc.meta.status})") from exc
+            raise SearchBackendError(f"Elasticsearch rejected the search ({exc.meta.status})") from exc
         if response.get("timed_out"):
             raise SearchTimeoutError(f"the search exceeded {body.get('timeout')} on the shards")
         if failed := int(response.get("_shards", {}).get("failed", 0)):
@@ -83,7 +89,8 @@ class EsSearchIndex:
         except NotFoundError:
             checks["index"] = f"alias '{self._alias}' does not exist (run the indexer)"
         except (TransportError, ApiError) as exc:
-            checks["elasticsearch"] = f"unreachable: {exc}"
+            _log.warning("readiness: elasticsearch unreachable", extra={"error": str(exc)})
+            checks["elasticsearch"] = "unreachable"
             checks["index"] = "unknown"
         else:
             versions = {

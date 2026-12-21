@@ -54,6 +54,7 @@ async def build_search_service(settings: SearchApiSettings) -> AsyncIterator[Wik
             settings.elasticsearch.url,
             request_timeout=settings.elasticsearch.request_timeout_s,  # warmup and /ready
             max_retries=0,  # no retries between services (architecture.md §4 integration)
+            connections_per_node=settings.search.connections_per_node,
         )
         stack.push_async_callback(client.close)
         index = EsSearchIndex(

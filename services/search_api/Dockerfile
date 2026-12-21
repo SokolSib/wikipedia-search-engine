@@ -34,8 +34,9 @@ ENV PATH=/app/.venv/bin:$PATH \
 USER app
 WORKDIR /app
 EXPOSE 8000
+# Port from config/search-api.yaml; SEARCH_API__SERVER__PORT moves it, the healthcheck follows the same variable.
 # SIGTERM (docker stop): uvicorn stops accepting, in-flight requests get server.graceful_shutdown_s.
 STOPSIGNAL SIGTERM
 HEALTHCHECK --interval=10s --timeout=3s --start-period=10s --retries=3 \
-    CMD ["python", "-c", "import urllib.request,sys; sys.exit(urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2).status != 200)"]
+    CMD ["python", "-c", "import os,sys,urllib.request; port=os.environ.get('SEARCH_API__SERVER__PORT', '8000'); sys.exit(urllib.request.urlopen(f'http://127.0.0.1:{port}/health', timeout=2).status != 200)"]
 ENTRYPOINT ["python", "-m", "wse_search_api"]

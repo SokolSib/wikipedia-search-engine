@@ -13,11 +13,17 @@ router = APIRouter(tags=["health"])
 
 
 @router.get("/health", summary="Liveness")
+@router.head("/health", include_in_schema=False)  # load balancer probes
 async def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
-@router.get("/ready", summary="Readiness: Elasticsearch answers, the alias exists with the contract schema")
+@router.get(
+    "/ready",
+    summary="Readiness: Elasticsearch answers, the alias exists with the contract schema",
+    responses={503: {"description": "Not ready: the checks say why"}},
+)
+@router.head("/ready", include_in_schema=False)
 async def ready(service: SearchServiceDep) -> JSONResponse:
     readiness = await service.readiness()
     body: dict[str, Any] = {"status": "ready" if readiness.ready else "not_ready", "checks": readiness.checks}

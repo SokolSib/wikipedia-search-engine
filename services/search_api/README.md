@@ -42,10 +42,11 @@ GET /search?q=elasticsearch&from=0&size=3
 | 422 | `validation_error` | нет `q`, пустой после нормализации, длиннее лимита, не число в `from`/`size`, `size` вне 1..50, debug-параметры при выключенном debug |
 | 400 | `result_window_exceeded` | `from + size` > 10000 |
 | 503 | `index_unavailable` / `search_unavailable` | нет алиаса `wiki_pages` / Elasticsearch недоступен |
-| 504 | `search_timeout` | поиск не уложился в `search.timeout_ms` (частичную выдачу не отдаём) |
+| 504 | `search_timeout` | поиск не уложился в `search.timeout_ms` (частичную выдачу не отдаём) или клиент не дождался ES за `search.request_timeout_ms` — сюда же попадают таймаут соединения и ожидание свободного соединения пула (`search.connections_per_node`) |
 | 502 | `search_backend_error` | Elasticsearch ответил ошибкой или упал на части шардов (частичную выдачу не отдаём) |
 
-ES перегружен (429, 503 от кластера) — тоже 503 `search_unavailable`. `total` точен до 10 000 совпадений, дальше —
+ES перегружен (429, 503 от кластера) — тоже 503 `search_unavailable`. Подробности ошибки ES (адреса узлов) пишутся в
+лог, клиенту — короткое сообщение. `/health` и `/ready` отвечают и на `HEAD` (пробы балансировщика), 405 несёт `Allow`. `total` точен до 10 000 совпадений, дальше —
 нижняя граница (умолчание ES `track_total_hits`).
 
 ### Debug-режим (только для подбора и отладки)
@@ -53,7 +54,8 @@ ES перегружен (429, 503 от кластера) — тоже 503 `searc
 `SEARCH_API__DEBUG__ALLOW_PARAM_OVERRIDES=true` разрешает переопределить в запросе параметры BM25 (`title_boost`,
 `body_boost`, `type`, `tie_breaker`, `operator`, `minimum_should_match`, `fuzziness`, `fuzziness_max_terms`,
 `phrase_boost`) и `explain=true` (объяснение скоринга в каждом hit). По умолчанию выключено: такие параметры → 422.
-Пустой `minimum_should_match=` выключает его — так получается запрос ДЗ без 75% (baseline eval).
+Пустые `minimum_should_match=` и `fuzziness=` выключают параметр — так получается запрос ДЗ без 75% (baseline eval).
+Границы те же, что у конфигурации (`title_boost` ≤ 20, `fuzziness_max_terms` ≤ 32).
 
 ## Запрос к Elasticsearch
 

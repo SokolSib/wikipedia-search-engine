@@ -13,7 +13,14 @@ from fastapi import APIRouter, Query
 from wse_search_api.api.dependencies import SearchServiceDep
 from wse_search_api.api.search.dto import ErrorResponse, SearchResponse
 from wse_search_api.api.search.mapping import to_dto
-from wse_search_api.domain.query import MultiMatchType, Operator
+from wse_search_api.domain.query import (
+    FUZZINESS_PATTERN,
+    MAX_BOOST,
+    MAX_FUZZINESS_TERMS,
+    MINIMUM_SHOULD_MATCH_PATTERN,
+    MultiMatchType,
+    Operator,
+)
 
 router = APIRouter(tags=["search"])
 
@@ -34,15 +41,15 @@ async def search(
     q: Annotated[str, Query(description="Search query")],
     from_: Annotated[int, Query(alias="from", description="Offset of the first hit")] = 0,
     size: Annotated[int | None, Query(description="Page size (default from config)")] = None,
-    title_boost: Annotated[float | None, Query(gt=0, le=100, description=_DEBUG)] = None,
-    body_boost: Annotated[float | None, Query(gt=0, le=100, description=_DEBUG)] = None,
+    title_boost: Annotated[float | None, Query(gt=0, le=MAX_BOOST, description=_DEBUG)] = None,
+    body_boost: Annotated[float | None, Query(gt=0, le=MAX_BOOST, description=_DEBUG)] = None,
     type: Annotated[MultiMatchType | None, Query(description=_DEBUG)] = None,  # the Elasticsearch name
     tie_breaker: Annotated[float | None, Query(ge=0, le=1, description=_DEBUG)] = None,
     operator: Annotated[Operator | None, Query(description=_DEBUG)] = None,
-    minimum_should_match: Annotated[str | None, Query(pattern=r"^(|-?[0-9]{1,3}%?)$", description=_DEBUG)] = None,
-    fuzziness: Annotated[str | None, Query(pattern=r"^(AUTO|[0-2])$", description=_DEBUG)] = None,
-    fuzziness_max_terms: Annotated[int | None, Query(ge=1, le=128, description=_DEBUG)] = None,
-    phrase_boost: Annotated[float | None, Query(ge=0, le=100, description=_DEBUG)] = None,
+    minimum_should_match: Annotated[str | None, Query(pattern=MINIMUM_SHOULD_MATCH_PATTERN, description=_DEBUG)] = None,
+    fuzziness: Annotated[str | None, Query(pattern=FUZZINESS_PATTERN, description=_DEBUG)] = None,
+    fuzziness_max_terms: Annotated[int | None, Query(ge=1, le=MAX_FUZZINESS_TERMS, description=_DEBUG)] = None,
+    phrase_boost: Annotated[float | None, Query(ge=0, le=MAX_BOOST, description=_DEBUG)] = None,
     explain: Annotated[bool, Query(description=_DEBUG + "; adds Elasticsearch explanation to each hit")] = False,
 ) -> SearchResponse:
     given = {

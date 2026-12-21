@@ -5,6 +5,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import StrEnum
 
+# Bounds of the BM25 knobs: the config (host/settings.py) and the debug overrides (api) share them.
+MAX_BOOST = 20.0
+MAX_FUZZINESS_TERMS = 32
+MINIMUM_SHOULD_MATCH_PATTERN = r"^(|-?[0-9]{1,3}%?)$"  # "" = off; "2", "-1", "75%"
+FUZZINESS_PATTERN = r"^(|AUTO|[0-2])$"  # "" = off
+
 
 class MultiMatchType(StrEnum):
     BEST_FIELDS = "best_fields"  # Elasticsearch default = the assignment

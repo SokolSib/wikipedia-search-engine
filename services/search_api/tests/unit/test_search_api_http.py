@@ -15,7 +15,7 @@ from wse_search_api.domain.errors import (
     SearchTimeoutError,
     SearchUnavailableError,
 )
-from wse_search_api.domain.result import SearchPage
+from wse_search_api.domain.result import SearchHit, SearchPage
 
 
 @pytest.fixture
@@ -145,6 +145,48 @@ def test_not_ready_is_503_with_the_reason(index: FakeSearchIndex) -> None:
         assert response.json()["checks"]["index"].startswith("alias")
 
 
+def test_health_and_ready_answer_head_probes(client: TestClient) -> None:
+    assert client.head("/health").status_code == 200
+    assert client.head("/ready").status_code == 200
+
+
+def test_wrong_method_is_405_with_allow(client: TestClient) -> None:
+    response = client.post("/search", params={"q": "x"})
+    assert response.status_code == 405
+    assert response.json()["error"]["code"] == "method_not_allowed"
+    assert response.headers["allow"] == "GET"
+
+
+def test_unexpected_error_is_500_without_details(index: FakeSearchIndex) -> None:
+    index.error = RuntimeError("secret internals")
+    app = create_api(lifespan_of(service(index)), version="test")
+    with TestClient(app, raise_server_exceptions=False) as client:
+        response = client.get("/search", params={"q": "x"})
+    assert response.status_code == 500
+    assert response.json() == {"error": {"code": "internal_error", "message": "internal error"}}
+
+
+def test_explain_needs_debug_mode(client: TestClient) -> None:
+    assert client.get("/search", params={"q": "x", "explain": "true"}).status_code == 422
+    assert client.get("/search", params={"q": "x", "explain": "false"}).status_code == 200
+
+
+def test_explanation_is_returned_only_when_present(index: FakeSearchIndex) -> None:
+    explained = SearchHit(title="T", url="u", score=1.0, explanation={"value": 1.0, "description": "sum of:"})
+    index.page = SearchPage(hits=(explained, hit("Plain", 0.5)), total=2, took_ms=1)
+    for client in client_for(index, debug=True):
+        hits = client.get("/search", params={"q": "x", "explain": "true"}).json()["hits"]
+        assert hits[0]["explanation"]["description"] == "sum of:"
+        assert "explanation" not in hits[1]
+
+
+def test_debug_bounds_match_the_settings_schema(index: FakeSearchIndex) -> None:
+    for client in client_for(index, debug=True):
+        assert client.get("/search", params={"q": "x", "title_boost": 21}).status_code == 422
+        assert client.get("/search", params={"q": "x", "fuzziness_max_terms": 33}).status_code == 422
+        assert client.get("/search", params={"q": "x", "fuzziness": ""}).status_code == 200  # switches it off
+
+
 def test_unknown_path_uses_the_error_format(client: TestClient) -> None:
     response = client.get("/nope")
     assert response.status_code == 404
@@ -154,3 +196,9 @@ def test_unknown_path_uses_the_error_format(client: TestClient) -> None:
 def test_openapi_documents_the_from_parameter(client: TestClient) -> None:
     parameters = client.get("/openapi.json").json()["paths"]["/search"]["get"]["parameters"]
     assert {"q", "from", "size"} <= {p["name"] for p in parameters}
+
+
+def test_openapi_documents_ready_503_without_head_duplicates(client: TestClient) -> None:
+    paths = client.get("/openapi.json").json()["paths"]
+    assert "503" in paths["/ready"]["get"]["responses"]
+    assert set(paths["/health"]) == {"get"}

@@ -28,11 +28,12 @@ paging:
 
 query:
   max_len: 256                 # characters after normalization -> 422 beyond it
-  max_terms: 32                # lesson 4: many terms -> seconds
+  max_terms: 32                # lesson 4: many terms -> seconds; counted like the standard analyzer (a-b = 2, CJK per character)
 
 search:
   timeout_ms: 500              # "timeout" of the _search body; timed_out -> 504
   request_timeout_ms: 1000     # client HTTP timeout of a search; must exceed timeout_ms
+  connections_per_node: 10     # client pool to Elasticsearch; waiting for a connection counts into request_timeout_ms
 
 debug:
   allow_param_overrides: false # true: BM25 parameters and explain=true accepted in /search (eval, debugging only)

@@ -78,6 +78,26 @@ async def test_debug_overrides_change_only_this_request() -> None:
     assert svc.defaults == Bm25Params()
 
 
+async def test_override_values_are_coerced_to_parameter_types() -> None:
+    index = FakeSearchIndex()
+    await service(index, debug=True).search(
+        "a b", offset=0, size=1, overrides={"operator": "and", "type": "most_fields", "title_boost": "2"}
+    )
+    multi_match = index.bodies[0]["query"]["multi_match"]
+    assert (multi_match["operator"], multi_match["type"], multi_match["fields"][0]) == ("and", "most_fields", "title^2")
+
+
+@pytest.mark.parametrize("overrides", [{"operator": "xor"}, {"title_boost": "big"}, {"explain": True}, {"type": None}])
+async def test_bad_override_values_are_422_not_500(overrides: dict[str, object]) -> None:
+    with pytest.raises(InvalidQueryError):
+        await service(debug=True).search("q", offset=0, size=1, overrides=overrides)
+
+
+async def test_query_too_many_terms_counts_hyphenated_words() -> None:
+    with pytest.raises(InvalidQueryError, match="terms"):
+        await service(limits=SearchLimits(max_query_terms=3)).search("a-b-c-d", offset=0, size=1)
+
+
 async def test_unknown_override_is_rejected() -> None:
     with pytest.raises(InvalidQueryError, match="unknown"):
         await service(debug=True).search("q", offset=0, size=1, overrides={"k1": 2})

@@ -29,8 +29,23 @@ def test_normalize_query(raw: str, expected: str) -> None:
     assert normalize_query(raw) == expected
 
 
-def test_count_terms() -> None:
-    assert count_terms("how search engines work") == 4
+@pytest.mark.parametrize(
+    ("text", "terms"),
+    [
+        ("how search engines work", 4),
+        ("a-b-c-d-e-f", 6),  # the standard analyzer splits on hyphens: the limit must not be bypassed
+        ("计算机科学历史", 7),  # one token per Han character
+        ("C# .NET", 2),
+        ("snake_case", 1),
+    ],
+)
+def test_count_terms_like_the_standard_analyzer(text: str, terms: int) -> None:
+    assert count_terms(text) == terms
+
+
+def test_hyphen_joined_query_does_not_get_fuzziness() -> None:
+    query = build_query("a-b-c", dataclasses.replace(Bm25Params(), fuzziness="AUTO"))
+    assert "fuzziness" not in query["multi_match"]
 
 
 def test_default_query_is_exactly_the_assignment() -> None:

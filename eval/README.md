@@ -5,14 +5,17 @@
 Результаты подбора параметров — журнал в [`docs/tuning.md`](../docs/tuning.md).
 
 ```powershell
-uv run python -m wse_search_api                              # в другом окне; для --param нужен debug-режим:
+# окно search-api: для --param и pool нужен debug-режим — переменная задаётся ДО запуска сервиса
 $env:SEARCH_API__DEBUG__ALLOW_PARAM_OVERRIDES = "true"
+uv run python -m wse_search_api
 
-uv run python -m wse_eval run --label default --repeat 5 --per-query
+# окно eval (127.0.0.1, а не localhost: на Windows первое соединение к localhost бывает ~2 с и портит P99)
+uv run python -m wse_eval run --api http://127.0.0.1:8000 --label default --repeat 5 --per-query
 # baseline = запрос ДЗ без minimum_should_match (пустое значение выключает его)
 uv run python -m wse_eval run --label baseline --param minimum_should_match= --repeat 5 --per-query
 uv run python -m wse_eval run --param tie_breaker=0.3 --param fuzziness=AUTO
-uv run python -m wse_eval pool --depth 20 --param-set "" --param-set "fuzziness=AUTO"   # кандидаты для разметки
+# кандидаты для разметки; пустой --param-set "" PowerShell 5.1 выбрасывает — конфигурацию задавать явно
+uv run python -m wse_eval pool --depth 20 --param-set "minimum_should_match=" --param-set "fuzziness=AUTO"
 ```
 
 `--repeat N` — каждый запрос N раз: выдача всех повторов обязана совпасть (колонка `stable`), задержка — по всем
@@ -38,9 +41,20 @@ uv run python -m wse_eval pool --depth 20 --param-set "" --param-set "fuzziness=
 - Оценивается **статья целиком по её предмету**, а не по тому, сколько раз в ней встречаются слова запроса.
 - У каждого запроса **хотя бы одна** статья с оценкой ≥ 1; оценки 2 — обычно 1–3 статьи.
 - Пул кандидатов — объединение топ-20 нескольких конфигураций (baseline, `fuzziness=AUTO`, `operator=and`, анализатор
-  `english`), чтобы разметка не была подогнана под одну выдачу; статьи вне пула, но явно о предмете, добавляются по
-  списку заголовков корпуса.
+  `english`, строгая очистка body), чтобы разметка не была подогнана под одну выдачу; статьи вне пула, но явно о
+  предмете, добавляются по списку заголовков корпуса. Выбранная потом конфигурация `minimum_should_match: 75%` в пул
+  не входила: в её топ-10 неразмеченные статьи вне пула есть только у q18 (AWS, FOSS, SaaS) и q25 (ENIAC programmers) —
+  все по правилам 0, на метрики не влияют.
 - Набор правится только вместе с журналом подбора: после правки baseline пересчитывается.
+
+**Спорные оценки (найдены глубоким саморевью go 3, набор не менялся — журнал подбора посчитан на нём).** Пересмотреть
+вместе с пересчётом журнала (go 5):
+- q02 `distributed systems`: статьи о предмете в корпусе нет, `Distributed_transaction` и `Shard_(database_architecture)`
+  получили 2, хотя по правилам часть предмета — 1.
+- q24 `how to become a programmer`: `Software_engineering` — 1, а `Software_development` (в топ-10 baseline и msm 75%)
+  не размечен.
+- q06 `who wrote the first computer program`: `Plankalkül`, `Konrad_Zuse`, `ENIAC` не размечены; оценка 1 только
+  увеличила бы выигрыш msm 75% — решение D33 не меняется.
 
 **Кто размечал.** По решению владельца (go 3, D-go3-9 C) разметку сделал Claude по этим правилам — это отступление
 от правила курса «размечают люди, LLM-судья шумит». Следствие: метрики сравнивают конфигурации между собой на одном

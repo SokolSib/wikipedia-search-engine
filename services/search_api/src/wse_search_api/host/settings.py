@@ -12,7 +12,14 @@ from pydantic import Field, model_validator
 from wse_settings import SettingsModel
 from wse_settings.sections import ElasticsearchSettings, LoggingSettings
 
-from wse_search_api.domain.query import MultiMatchType, Operator
+from wse_search_api.domain.query import (
+    FUZZINESS_PATTERN,
+    MAX_BOOST,
+    MAX_FUZZINESS_TERMS,
+    MINIMUM_SHOULD_MATCH_PATTERN,
+    MultiMatchType,
+    Operator,
+)
 
 SERVICE_NAME = "search-api"
 
@@ -28,15 +35,15 @@ class IndexSection(SettingsModel):
 
 
 class Bm25Section(SettingsModel):
-    title_boost: float = Field(gt=0, le=20)
-    body_boost: float = Field(gt=0, le=20)
+    title_boost: float = Field(gt=0, le=MAX_BOOST)
+    body_boost: float = Field(gt=0, le=MAX_BOOST)
     multi_match_type: MultiMatchType
     tie_breaker: float = Field(ge=0, le=1)
     operator: Operator
-    minimum_should_match: str = Field(pattern=r"^(|-?[0-9]{1,3}%?)$")
-    fuzziness: str = Field(pattern=r"^(|AUTO|[0-2])$")
-    fuzziness_max_terms: int = Field(ge=1, le=32)
-    phrase_boost: float = Field(ge=0, le=20)
+    minimum_should_match: str = Field(pattern=MINIMUM_SHOULD_MATCH_PATTERN)
+    fuzziness: str = Field(pattern=FUZZINESS_PATTERN)
+    fuzziness_max_terms: int = Field(ge=1, le=MAX_FUZZINESS_TERMS)
+    phrase_boost: float = Field(ge=0, le=MAX_BOOST)
 
 
 class PagingSection(SettingsModel):
@@ -61,6 +68,9 @@ class QuerySection(SettingsModel):
 class SearchSection(SettingsModel):
     timeout_ms: int = Field(ge=10, le=30_000)
     request_timeout_ms: int = Field(ge=50, le=60_000)
+    # HTTP connections to Elasticsearch per node. The wait for a free connection counts into request_timeout_ms:
+    # a burst beyond the pool answers 504 even though Elasticsearch itself is fast.
+    connections_per_node: int = Field(ge=1, le=256)
 
     @model_validator(mode="after")
     def _client_waits_longer(self) -> Self:

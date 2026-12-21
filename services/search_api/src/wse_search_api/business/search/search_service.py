@@ -9,6 +9,7 @@ from __future__ import annotations
 import dataclasses
 import logging
 import time
+import typing
 from dataclasses import dataclass
 
 from wse_search_api.business.search.normalizer import count_terms, normalize_query
@@ -20,7 +21,7 @@ from wse_search_api.integration.abstractions import SearchIndex
 
 _log = logging.getLogger(__name__)
 _LOGGED_QUERY_CHARS = 100
-_PARAM_NAMES = frozenset(field.name for field in dataclasses.fields(Bm25Params))
+_PARAM_TYPES: dict[str, type] = typing.get_type_hints(Bm25Params)  # name -> float | int | str | enum
 
 
 @dataclass(frozen=True, slots=True)
@@ -99,7 +100,25 @@ class WikiSearchService:
             raise ResultWindowExceededError(
                 f"from + size must not exceed {limits.max_window} (got {offset + page_size})"
             )
-        if unknown := sorted(set(overrides) - _PARAM_NAMES):
-            raise InvalidQueryError(f"unknown BM25 parameters: {', '.join(unknown)}")
-        params = dataclasses.replace(self._defaults, **overrides) if overrides else self._defaults  # type: ignore[arg-type]
+        params = dataclasses.replace(self._defaults, **_typed(overrides)) if overrides else self._defaults
         return SearchQuery(text=normalized, offset=offset, size=page_size, params=params, explain=explain)
+
+
+def _typed(overrides: dict[str, object]) -> dict[str, typing.Any]:
+    """Coerces override values to the ``Bm25Params`` field types: a plain ``"and"`` must become ``Operator.AND``.
+
+    The HTTP layer already parses them; this keeps the service safe for any caller of the ``SearchService`` protocol.
+    Bounds are checked by the callers (API query constraints, settings schema).
+    """
+    if unknown := sorted(set(overrides) - set(_PARAM_TYPES)):
+        raise InvalidQueryError(f"unknown BM25 parameters: {', '.join(unknown)}")
+    typed: dict[str, typing.Any] = {}
+    for name, value in overrides.items():
+        kind = _PARAM_TYPES[name]
+        if isinstance(value, bool) or not isinstance(value, (str, int, float)):
+            raise InvalidQueryError(f"invalid value for {name}: {value!r}")
+        try:
+            typed[name] = kind(value)
+        except ValueError as exc:
+            raise InvalidQueryError(f"invalid value for {name}: {value!r}") from exc
+    return typed

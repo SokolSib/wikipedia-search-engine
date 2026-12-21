@@ -68,14 +68,25 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument(
         "--k", type=int, default=10, choices=range(1, 51), metavar="1..50", help="cutoff (search-api max page)"
     )
-    run.add_argument("--repeat", type=int, default=1, help="requests per query: stability check and latency samples")
+    run.add_argument(
+        "--repeat", type=_positive, default=1, help="requests per query: stability check and latency samples"
+    )
     run.add_argument("--label", default="", help="name of the configuration in the report")
     run.add_argument("--out", type=Path, help="write the full report as JSON")
     run.add_argument("--per-query", action="store_true", help="print metrics of every query")
     pool = sub.choices["pool"]
     pool.add_argument("--param-set", action="append", help="one configuration: key=value,key=value; repeatable")
-    pool.add_argument("--depth", type=int, default=20)
+    pool.add_argument(
+        "--depth", type=int, default=20, choices=range(1, 51), metavar="1..50", help="top hits per configuration"
+    )
     return parser
+
+
+def _positive(raw: str) -> int:
+    value = int(raw)
+    if value < 1:
+        raise argparse.ArgumentTypeError(f"must be >= 1, got {value}")  # argparse exits with 2: a bad argument
+    return value
 
 
 def _params(raw: str) -> dict[str, str]:
