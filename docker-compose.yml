@@ -1,4 +1,4 @@
-# Whole stack in containers: infrastructure, one-shot migrations and crawler; services are added by their stages.
+# Whole stack in containers: infrastructure, one-shot migrations, crawler and indexer; services are added by their stages.
 # Usage: cp .env.example .env (set PG_PASSWORD) && docker compose up -d
 # Configuration: config/*.yaml baked into images; differences (hosts) come from env <SERVICE>__<SECTION>__<KEY>.
 
@@ -60,6 +60,22 @@ services:
       migrations:
         condition: service_completed_successfully
     restart: "no"   # one-shot: crawls up to crawl.max_pages and exits; a rerun downloads only what is missing
+
+  indexer:
+    build:
+      context: .
+      dockerfile: services/indexer/Dockerfile
+    image: wse/indexer:local
+    environment:
+      INDEXER__POSTGRES__HOST: postgres
+      INDEXER__ELASTICSEARCH__URL: http://elasticsearch:9200
+      PG_PASSWORD: ${PG_PASSWORD:?set PG_PASSWORD in .env}
+    depends_on:
+      crawler:
+        condition: service_completed_successfully   # indexes what the crawler stored, not a half-filled table
+      elasticsearch:
+        condition: service_healthy
+    restart: "no"   # one-shot: builds wiki_pages_v<N> from pages and switches the alias; rerun with `docker compose run --rm indexer`
 
 volumes:
   pgdata:

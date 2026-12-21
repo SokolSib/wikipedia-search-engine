@@ -1,0 +1,95 @@
+# indexer — HTML из PostgreSQL в индекс Elasticsearch (ДЗ «Indexer»)
+
+Отдельное приложение (`wse_indexer`): читает сохранённые краулером страницы из `pages`, извлекает `title` и чистый
+`body` и заливает их в Elasticsearch через Bulk API. HTML остаётся только в PostgreSQL; в индексе — `id`, `url`,
+`title`, `body`.
+
+## Запуск
+
+```bash
+uv sync --all-packages
+export PG_PASSWORD=...                       # пароль роли wiki
+uv run python -m wse_pages_migrations up     # таблица pages
+uv run python -m wse_crawler                 # страницы (если их ещё нет)
+uv run python -m wse_indexer                 # индекс wiki_pages
+uv run python -m wse_settings show --service indexer
+```
+
+В Docker: `docker compose up` запускает indexer после завершения `crawler` (индексируется то, что краулер сохранил,
+а не полупустая таблица); повтор — `docker compose run --rm indexer`.
+Итог печатается JSON-отчётом: индекс этой сборки и прошлый, прочитано / проиндексировано, пропуски по причинам,
+ошибки bulk, число bulk-запросов, удалённые старые версии, время.
+
+Коды выхода: `0` — новый индекс собран, алиас переключён (неудачная уборка старых версий — только предупреждение,
+повторит следующий запуск); `1` — сбой до переключения (PostgreSQL или Elasticsearch недоступны, идёт другой запуск,
+документы не залились, индексировать нечего, имя алиаса занято индексом): **алиас указывает на прошлую версию**,
+недостроенный индекс удалён. Исключение — сбой самого переключения алиаса: новый индекс остаётся (запрос мог
+примениться), проверить `GET _alias/wiki_pages`; `2` — ошибка конфигурации; `130` — прерван (Ctrl+C, `docker stop`).
+
+## Конвейер
+
+```
+pages (status = 200, порциями по id) ──► h1#firstHeading → title
+                                     └─► #mw-content-text − script − style → текст через пробел → одна строка → body
+      ──► _bulk (bulk.batch_docs документов) ──► wiki_pages_v<N> ──► проверка ──► алиас wiki_pages → v<N>
+```
+
+1. **Блокировка**: транзакционный advisory lock в PostgreSQL — второй одновременный запуск сразу выходит с ошибкой.
+2. **Новая версия** `wiki_pages_v<N+1>` (N — наибольшая существующая) со схемой из `wse_contracts.index_schema`;
+   на время заливки `refresh_interval = -1`.
+3. **Чтение** `pages` порциями (`read.batch_size`, keyset по `id`) и **извлечение**:
+   - `title` — весь текст `h1#firstHeading` (у курсивных заголовков нет `span.mw-page-title-main`); нет `h1` — берётся
+     `pages.title`; расхождение `h1` и `pages.title` — предупреждение в лог (парсеры crawler и indexer разошлись);
+   - `body` — текст `body.content_selector` (`#mw-content-text`: статья без меню, оглавления и подвала) без
+     `body.exclude_selectors` (`script`, `style` — как в ДЗ; внутри статьи 974 `<style>` на 100 страниц). Текстовые узлы
+     склеиваются пробелом (иначе ячейки таблиц и пункты списков слипаются), пробелы схлопываются, пробел перед
+     `.,;:!?)]}` и после `([{` убирается (цена — «H 2 O» у `H<sub>2</sub>O`; анализатору это не мешает);
+   - нет контейнера / пустой body / нет title — документ не индексируется, причина в отчёте.
+4. **Bulk**: `helpers.async_streaming_bulk`, по `bulk.batch_docs` документов, `_id = pages.id`; ошибка документа
+   возвращается с `_id` и причиной (не теряется); ретраи — только `429` (back-pressure Elasticsearch). Порог
+   `bulk.max_failed_docs` превышен — заливка останавливается сразу, а не шлёт остальное в сломанный кластер.
+5. **Проверка**: вернуть `refresh_interval`, `refresh`, дождаться статуса `index.wait_for_status` (`green`: 0 реплик
+   на одном узле), `count` = проиндексировано, документов больше нуля (пустая `pages` не заменит рабочий индекс
+   пустым), ошибок ≤ `bulk.max_failed_docs`. Не прошло — новый индекс удаляется.
+6. **Переключение**: один запрос `_aliases` (remove старый + add новый) — поиск видит старый индекс или новый, но
+   никогда пустой или недостроенный. Затем удаляются лишние версии: для отката хранится `index.keep_previous`
+   версий, и первой — та, что обслуживала алиас до запуска (а не более новый остаток упавшего запуска).
+
+Повторный запуск (ДЗ: «без ошибок») строит следующую версию с теми же документами — дублей нет, поиск не прерывается.
+Откат — вернуть алиас на прошлую версию вручную (`POST _aliases`). Если по имени `wiki_pages` уже лежит **индекс**
+(например, созданный руками `PUT wiki_pages` из ДЗ), indexer его не трогает и выходит с ошибкой.
+
+## Контракт
+
+Интерфейс ДЗ `Run(ctx) error` → `IndexerService.run() -> IndexReport`, ошибка — исключение `IndexerError`.
+
+Индекс — [`wse_contracts.index_schema`](../../libs/contracts/src/wse_contracts/index_schema.py) (его же читает
+search-api): поля ровно из ДЗ, `dynamic: strict` (поле не из контракта, например `html`, не попадёт молча),
+`number_of_shards 1`, `number_of_replicas 0`, своя similarity BM25 для `title` и `body`. Анализатор по умолчанию —
+`standard` (как в ДЗ, решение владельца go 2); `index.analyzer: english` объявляет свой анализатор `wse_text`
+(стемминг, стоп-слова) — кандидат для eval на go 3, применяется переиндексацией.
+
+```json
+{"id": 1, "url": "https://en.wikipedia.org/wiki/Elasticsearch", "title": "Elasticsearch",
+ "body": "Search engine based on Apache Lucene Elasticsearch Original author Shay Banon ..."}
+```
+
+Body начинается с инфобокса (он внутри `#mw-content-text`) и включает список литературы, навигационные шаблоны и
+сноски `[1]` — так решено на go 2 (минимум ДЗ). Более строгая очистка включается конфигом без правки кода
+(`body.exclude_selectors`, `body.exclude_sections`, анализ — `Search\go-2\analysis.md` D-go2-4) и проверяется метриками
+на go 3.
+
+## Параметры
+
+`config/indexer.yaml`, реестр — [`docs/tuning.md`](../../docs/tuning.md#indexer-configindexeryaml--go-2-go-4).
+Env: `INDEXER__<SECTION>__<KEY>`, например `INDEXER__BULK__BATCH_DOCS=100`, `INDEXER__INDEX__ANALYZER=english`.
+
+## Тесты
+
+- `tests/unit/test_indexer_html_extractor.py` — пример ДЗ, `script`/`style`, одна строка, склейка ячеек, пунктуация,
+  курсивный заголовок, хвостовые разделы, вложенные исключения;
+- `tests/unit/test_indexer_service.py` — версии и алиас, батчи bulk и keyset, ошибки не переключают алиас, пропуски,
+  блокировка (фейки протоколов из `tests/fakes.py`);
+- `tests/integration/test_indexer_postgres_elasticsearch.py` — реальные PG и ES: mapping, документ, повтор, занятое
+  имя алиаса, блокировка, ошибки bulk по документу;
+- `libs/contracts/tests/unit/test_contracts_index_schema.py` — схема индекса.
