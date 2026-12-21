@@ -44,9 +44,16 @@ export interface PageResult extends ListResult {
   pages: number;
 }
 
-export function useSearchPage(mode: SearchMode, q: string, page: number) {
+/** The last BM25 page search-api serves: from + size must stay within paging.max_window. */
+export function lastServerPage(size = config.search.page_size, window = config.search.max_window): number {
+  return Math.max(1, Math.floor(window / size));
+}
+
+export function useSearchPage(mode: SearchMode, q: string, requestedPage: number) {
   const size = config.search.page_size;
   const serverPaged = mode === 'bm25';
+  // A deep link past the window would be a 400: ask for the last page, the view then moves the URL there.
+  const page = serverPaged ? Math.min(requestedPage, lastServerPage(size)) : requestedPage;
   const bm25 = useQuery({
     queryKey: ['page', 'bm25', q, page, size] as const,
     queryFn: async ({ signal }): Promise<ListResult> => {
@@ -66,9 +73,11 @@ export function useSearchPage(mode: SearchMode, q: string, page: number) {
     hits: serverPaged ? source.data.hits : slicePage(source.data.hits, page, size),
     total: source.data.total,
     ms: source.data.ms,
-    page,
+    page: requestedPage,
     // BM25 cannot go past search-api's window (from + size <= paging.max_window): those pages are not offered.
-    pages: pageCount(serverPaged ? Math.min(source.data.total, config.search.max_window) : source.data.total, size),
+    pages: serverPaged
+      ? Math.min(pageCount(source.data.total, size), lastServerPage(size))
+      : pageCount(source.data.total, size),
   };
   return {
     data,

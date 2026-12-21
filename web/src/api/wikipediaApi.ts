@@ -17,11 +17,21 @@ export interface ThumbnailRequest {
   signal?: AbortSignal;
 }
 
+/** MediaWiki serves at most 50 titles per anonymous request. */
+export const TITLES_PER_REQUEST = 50;
+
 /** Title as asked -> image URL; titles without an image are absent. */
 export async function fetchThumbnails(
   titles: readonly string[],
   request: ThumbnailRequest,
 ): Promise<Map<string, string>> {
+  const chunks: string[][] = [];
+  for (let i = 0; i < titles.length; i += TITLES_PER_REQUEST) chunks.push(titles.slice(i, i + TITLES_PER_REQUEST));
+  const maps = await Promise.all(chunks.map((chunk) => fetchChunk(chunk, request)));
+  return new Map(maps.flatMap((map) => [...map]));
+}
+
+async function fetchChunk(titles: readonly string[], request: ThumbnailRequest): Promise<Map<string, string>> {
   const result = new Map<string, string>();
   if (titles.length === 0) return result;
   const url = withParams(request.apiUrl, {

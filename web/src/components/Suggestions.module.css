@@ -41,6 +41,7 @@
   color: var(--faint);
 }
 
+.option:hover,
 .option[aria-selected='true'] {
   background: var(--hover);
 }

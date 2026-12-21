@@ -55,7 +55,7 @@ export function ModeResults({ mode, q, page, onPage, onPageOutOfRange }: Props) 
   }
   return (
     <section aria-label={strings.modes[mode]}>
-      <p className={styles.summary}>
+      <p id="results-summary" className={styles.summary} tabIndex={-1} aria-live="polite">
         <span>{mode === 'bm25' ? strings.results.found(data.total) : strings.results.top(data.total)}</span>
         <span aria-hidden="true">·</span>
         <span>{strings.results.ms(data.ms)}</span>

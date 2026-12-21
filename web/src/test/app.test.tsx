@@ -258,3 +258,54 @@ describe('review fixes', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Сервис поиска временно недоступен');
   });
 });
+
+describe('deep review fixes', () => {
+  it('a BM25 deep link past the window asks for the last page, not a 400', async () => {
+    serve((url) =>
+      url.pathname === '/api/search'
+        ? { body: { hits: hits('Bm', 10), total: 50_000, from: Number(url.searchParams.get('from')), size: 10 } }
+        : happy(url),
+    );
+    renderApp('/?q=lucene&mode=bm25&page=2000');
+    await waitFor(() => expect(window.location.search).toBe('?q=lucene&mode=bm25&page=1000'));
+    const froms = calls.filter((url) => url.pathname === '/api/search').map((url) => url.searchParams.get('from'));
+    expect(froms).not.toContain('19990');
+    expect(froms).toContain('9990');
+  });
+
+  it('does not offer the fix of the previous text while the new answer loads', async () => {
+    let release: () => void = () => {};
+    serve((url) => {
+      if (url.pathname !== '/api/suggest') return happy(url);
+      return { body: { articles: [], did_you_mean: 'elasticsearch' } };
+    });
+    const user = userEvent.setup();
+    renderApp();
+    const box = screen.getByRole('combobox');
+    await user.type(box, 'elasticsearh');
+    expect(await screen.findByText('elasticsearch')).toBeInTheDocument();
+
+    // the next answer hangs: the old fix must not stay offered for "elasticsearh d"
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        (input: string) =>
+          new Promise<Response>((resolve) => {
+            release = () => resolve(Response.json({ articles: [], did_you_mean: null }));
+            void input;
+          }),
+      ),
+    );
+    await user.type(box, ' d');
+    await waitFor(() => expect(screen.queryByText('elasticsearch')).not.toBeInTheDocument(), { timeout: 2000 });
+    release();
+  });
+
+  it('after a page click the focus moves to the summary of the new page', async () => {
+    const user = userEvent.setup();
+    renderApp('/?q=lucene&mode=bm25');
+    await screen.findByText('Найдено: 23');
+    await user.click(screen.getByRole('button', { name: 'Далее' }));
+    await waitFor(() => expect(document.activeElement?.id).toBe('results-summary'));
+  });
+});

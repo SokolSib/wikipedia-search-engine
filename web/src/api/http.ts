@@ -20,9 +20,27 @@ export function withParams(url: string, params: Params): string {
   return text ? `${url}?${text}` : url;
 }
 
+/** AbortSignal.any where the browser has it (Chrome 116, Safari 17.4); the same by hand below Vite's build target. */
+function eitherSignal(a: AbortSignal, b: AbortSignal): AbortSignal {
+  if (typeof AbortSignal.any === 'function') return AbortSignal.any([a, b]);
+  const controller = new AbortController();
+  for (const signal of [a, b]) {
+    if (signal.aborted) controller.abort(signal.reason);
+    else signal.addEventListener('abort', () => controller.abort(signal.reason), { once: true });
+  }
+  return controller.signal;
+}
+
+function timeoutSignal(ms: number): AbortSignal {
+  if (typeof AbortSignal.timeout === 'function') return AbortSignal.timeout(ms);
+  const controller = new AbortController();
+  setTimeout(() => controller.abort(new DOMException('timeout', 'TimeoutError')), ms);
+  return controller.signal;
+}
+
 export async function getJson<T>(url: string, options: GetOptions): Promise<T> {
-  const timeout = AbortSignal.timeout(options.timeoutMs);
-  const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout;
+  const timeout = timeoutSignal(options.timeoutMs);
+  const signal = options.signal ? eitherSignal(options.signal, timeout) : timeout;
   let response: Response;
   try {
     response = await fetch(url, { signal, headers: { Accept: 'application/json' } });

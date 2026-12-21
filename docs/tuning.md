@@ -143,7 +143,7 @@ D-go3-7 A); для подбора без перезапуска — debug-пер
 | `hybrid.bm25_weight` / `knn_weight` | 1.0 / 1.0 | 0–20, не оба 0 | restart | взвешенный RRF; 0 — ветка выключена 🔬 | ✅ |
 | `hybrid.alpha*` (динамическая альфа, вводный урок) | — | | | не делали: выбран RRF (D45) | ❌ |
 | `suggest.default_size` / `max_size` | 5 / 10 | 1–50, default ≤ max | restart | статей в подсказках `/suggest` (go 6, D48) | ✅ |
-| `suggest.min_chars` | 2 | 1–64 | restart | `q` короче — пустой ответ без ES (поле спрашивает на каждый символ) | ✅ |
+| `suggest.min_chars` | 2 | 1–64 | restart | `q` короче — пустой ответ без ES (поле спрашивает на каждый символ). Таймаут запроса — общий `search.timeout_ms` | ✅ |
 | `suggest.correction_field` | `body` | `title` \| `body` | restart | откуда «возможно, вы имели в виду» берёт слова; в `body` словарь богаче. Берутся термы индекса: при `indexer.analyzer: english` это были бы основы слов («distribut»), сейчас `standard` | ✅ |
 | `suggest.max_edits` | 2 | 1–2 | restart | сколько букв может поменять исправление (term suggester ES) | ✅ |
 

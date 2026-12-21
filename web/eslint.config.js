@@ -21,7 +21,7 @@ export default defineConfig([
   { files: ['src/**/*.{ts,tsx}'], extends: [reactHooks.configs.flat.recommended] },
   layer(
     ['src/domain/**'],
-    ['**/api/**', '**/hooks/**', '**/components/**', '**/app/**', 'react', 'react-dom', '@tanstack/*'],
+    ['**/api/**', '**/hooks/**', '**/components/**', '**/app/**', '**/config', 'react', 'react-dom', '@tanstack/*'],
     'domain: pure functions only',
   ),
   layer(
@@ -30,5 +30,6 @@ export default defineConfig([
     'api: fetch and DTO only',
   ),
   layer(['src/hooks/**'], ['**/components/**', '**/app/**'], 'hooks do not render'),
-  layer(['src/components/**'], ['**/api/**', '**/app/**'], 'components get data through hooks'),
+  layer(['src/components/**'], ['**/api/**', '**/app/**', '@tanstack/*'], 'components get data through hooks'),
+  layer(['src/app/**'], ['**/api/**', '@tanstack/*'], 'app composes components and hooks'),
 ]);

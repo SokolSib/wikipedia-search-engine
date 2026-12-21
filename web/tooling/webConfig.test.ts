@@ -24,4 +24,10 @@ describe('config/web.yaml', () => {
     expect(() => loadWebConfig(CONFIG, SCHEMA, { WEB__SEARCH__COLOR: 'red' })).toThrow(ConfigError);
     expect(() => loadWebConfig(CONFIG, SCHEMA, { WEB__SEARCH__DEFAULT_MODE: 'knn' })).toThrow(/not one of/);
   });
+
+  it('does not guess env values: 1 is not true, an empty or hex number is not an integer', () => {
+    expect(() => loadWebConfig(CONFIG, SCHEMA, { WEB__SUGGEST__ENABLED: '1' })).toThrow(/true or false/);
+    expect(() => loadWebConfig(CONFIG, SCHEMA, { WEB__HTTP__RETRY: '' })).toThrow(/integer/);
+    expect(() => loadWebConfig(CONFIG, SCHEMA, { WEB__SEARCH__PAGE_SIZE: '0x10' })).toThrow(/integer/);
+  });
 });

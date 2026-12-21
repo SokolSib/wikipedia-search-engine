@@ -34,7 +34,7 @@ export function SearchBox({ value, onChange, onSearch }: Props) {
 
   const items: SuggestItem[] = [];
   // The fix replaces the whole query: offer it only for exactly what is typed now, not for an older answer.
-  if (suggestion.data?.did_you_mean && suggestion.q === q) {
+  if (suggestion.data?.did_you_mean && suggestion.fresh && suggestion.q === q) {
     items.push({ kind: 'fix', text: suggestion.data.did_you_mean });
   }
   for (const article of suggestion.data?.articles ?? []) items.push({ kind: 'article', ...article });
@@ -136,7 +136,7 @@ export function SearchBox({ value, onChange, onSearch }: Props) {
             <IconX size={16} aria-hidden="true" />
           </button>
         )}
-        <Suggestions id={listId} items={shown ? items : []} active={active} onPick={take} onHover={setActive} />
+        <Suggestions id={listId} items={shown ? items : []} active={active} onPick={take} />
       </div>
       <button className={styles.submit} type="submit">
         {strings.search.submit}

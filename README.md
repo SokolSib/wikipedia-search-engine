@@ -58,7 +58,7 @@ uv run python -m wse_embedding_service                  # gRPC :50051, в отд
 uv run python -m wse_indexer                            # индекс wiki_pages с векторами (ДЗ 2, ДЗ 4)
 uv run python -m wse_search_api                         # GET http://localhost:8000/search?q=elasticsearch (ДЗ 3), /semantic (ДЗ 5)
 uv run python -m wse_settings show --service crawler    # итоговая конфигурация и источник каждого значения
-cd web && npm ci && npm run dev                         # UI на http://localhost:5173, /api -> :8000 (Node 22.12+)
+cd web && npm ci && npm run dev                         # UI на http://localhost:5173, /api -> :8000 (Node 22.22+, 24.15+ или 26)
 ```
 
 ## Запуск в Docker

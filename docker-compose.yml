@@ -115,7 +115,7 @@ services:
     ports: ["8080:8080"]
     depends_on:
       search-api:
-        condition: service_started   # nginx resolves search-api at start; the UI itself shows when the API is down
+        condition: service_started   # start order only: nginx resolves search-api per request; the UI shows when the API is down
     restart: unless-stopped          # healthcheck GET /healthz from the Dockerfile
 
 volumes:

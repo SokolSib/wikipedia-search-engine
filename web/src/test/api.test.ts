@@ -93,3 +93,32 @@ describe('thumbnails', () => {
     expect([...images]).toEqual([['apache lucene', 'https://upload.wikimedia.org/l.png']]);
   });
 });
+
+describe('thumbnails beyond the MediaWiki limit', () => {
+  it('asks in chunks of 50 titles', async () => {
+    const fetchMock = vi.fn().mockImplementation(async () => json({ query: { pages: [] } }));
+    vi.stubGlobal('fetch', fetchMock);
+    const titles = Array.from({ length: 120 }, (_, i) => `T${i}`);
+    await fetchThumbnails(titles, { apiUrl: 'https://en.wikipedia.org/w/api.php', sizePx: 96, timeoutMs: 1000 });
+    const sizes = fetchMock.mock.calls.map(
+      (call) => new URL(call[0] as string).searchParams.get('titles')!.split('|').length,
+    );
+    expect(sizes).toEqual([50, 50, 20]);
+  });
+});
+
+describe('timeout without AbortSignal.any (older Safari)', () => {
+  it('still reports a timeout', async () => {
+    vi.stubGlobal('AbortSignal', Object.assign(Object.create(AbortSignal), { any: undefined, timeout: undefined }));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        (_url: string, init: RequestInit) =>
+          new Promise((_, reject) => init.signal?.addEventListener('abort', () => reject(init.signal?.reason))),
+      ),
+    );
+    const caller = new AbortController();
+    const error = await getJson('/api/search', { timeoutMs: 20, signal: caller.signal }).catch((e: unknown) => e);
+    expect(errorText(error)).toBe('timeout');
+  });
+});

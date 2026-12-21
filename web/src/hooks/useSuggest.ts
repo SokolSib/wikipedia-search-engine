@@ -7,15 +7,21 @@ import { useDebounced } from './useDebounced';
 
 export function useSuggest(text: string, active: boolean) {
   const settings = config.suggest;
-  const q = useDebounced(normalizeQuery(text, config.search.max_query_len), settings.debounce_ms);
+  const normalized = normalizeQuery(text, config.search.max_query_len);
+  // A space after the last word tells search-api the word is finished: only then may it be "corrected" into a
+  // shorter one (a prefix being typed is not a misspelling).
+  const finished = normalized.length > 0 && /\s$/u.test(text);
+  const sent = useDebounced(finished ? `${normalized} ` : normalized, settings.debounce_ms);
+  const q = sent.trimEnd();
   const enabled = settings.enabled && active && q.length >= settings.min_chars;
   const query = useQuery({
-    queryKey: ['suggest', q, settings.size] as const,
-    queryFn: ({ signal }) => suggest(q, settings.size, { signal, timeoutMs: config.http.timeout_ms }),
+    queryKey: ['suggest', sent, settings.size] as const,
+    queryFn: ({ signal }) => suggest(sent, settings.size, { signal, timeoutMs: config.http.timeout_ms }),
     enabled,
     retry: false, // the next keystroke asks again anyway
     placeholderData: keepPreviousData,
     staleTime: 5 * 60_000,
   });
-  return { q, data: enabled ? query.data : undefined };
+  // `fresh`: the answer is for `q`, not the previous answer kept on screen while the new one loads.
+  return { q, data: enabled ? query.data : undefined, fresh: enabled && !query.isPlaceholderData };
 }

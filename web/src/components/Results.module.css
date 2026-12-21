@@ -8,6 +8,10 @@
   color: var(--muted);
 }
 
+.summary:focus {
+  outline: none;
+}
+
 .hint {
   margin-left: auto;
   color: var(--faint);

@@ -65,6 +65,31 @@ def test_apply_corrections(text: str, fixes: list, expected: str | None) -> None
     assert apply_corrections(text, fixes) == expected
 
 
+@pytest.mark.parametrize(
+    ("text", "fix", "typing", "expected"),
+    [
+        ("how elast", correction(4, 5, "east"), True, None),  # a prefix being typed is not shortened into a word
+        ("how elast", correction(4, 5, "east"), False, "how east"),  # "how elast " - the word is finished
+        ("how elast", correction(4, 5, "elastic"), True, "how elastic"),
+        ("elast now", correction(0, 5, "east"), True, "east now"),  # not the last word: a finished one
+        ("Elasticsearh", correction(0, 12, "elasticsearch"), True, "Elasticsearch"),  # the user's case is kept
+        ("BM25 LUCEN", correction(5, 5, "lucene"), True, "BM25 LUCENE"),
+    ],
+)
+def test_apply_corrections_to_the_word_being_typed(text: str, fix: object, typing: bool, expected: str | None) -> None:
+    assert apply_corrections(text, [fix], last_word_typing=typing) == expected  # type: ignore[list-item]
+
+
+async def test_service_knows_the_last_word_is_finished_by_the_trailing_space() -> None:
+    page = SuggestPage(articles=(), corrections=(correction(4, 5, "east"),), took_ms=1)
+
+    typing = await suggest_service(FakeSearchIndex(suggest_page=page)).suggest("how elast", size=None)
+    finished = await suggest_service(FakeSearchIndex(suggest_page=page)).suggest("how elast ", size=None)
+
+    assert typing.did_you_mean is None
+    assert finished.did_you_mean == "how east"
+
+
 async def test_short_query_is_answered_empty_without_elasticsearch() -> None:
     index = FakeSearchIndex()
 

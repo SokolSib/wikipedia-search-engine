@@ -62,3 +62,17 @@ def test_non_python_configs_have_their_schema() -> None:
 def test_every_common_section_is_used_by_some_service(schemas: dict[str, type[SettingsModel]]) -> None:
     declared = {section for schema in schemas.values() for section in schema.model_fields}
     assert set(read_yaml(CONFIG_DIR / COMMON_FILE)) - declared == set()
+
+
+def test_web_stays_within_the_limits_of_search_api() -> None:
+    """The UI asks what search-api allows: past these limits every semantic search or suggestion would be a 422."""
+    web = read_yaml(CONFIG_DIR / "web.yaml")
+    api = read_yaml(CONFIG_DIR / "search-api.yaml")
+
+    assert web["search"]["page_size"] <= api["paging"]["max_size"]
+    assert web["search"]["vector_top_k"] <= api["knn"]["max_k"]
+    assert web["search"]["vector_top_k"] <= api["hybrid"]["window"]
+    assert web["search"]["max_query_len"] == api["query"]["max_len"]
+    assert web["search"]["max_window"] == api["paging"]["max_window"]
+    assert web["suggest"]["size"] <= api["suggest"]["max_size"]
+    assert web["suggest"]["min_chars"] >= api["suggest"]["min_chars"]

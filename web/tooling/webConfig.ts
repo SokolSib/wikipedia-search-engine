@@ -65,6 +65,18 @@ export function validate(value: Json | undefined, schema: Schema, path: string, 
   }
 }
 
+function envValue(name: string, raw: string, type: Schema['type']): Json {
+  if (type === 'integer') {
+    if (!/^-?\d+$/u.test(raw)) throw new ConfigError(`env ${name}: expected an integer, got "${raw}"`);
+    return Number(raw);
+  }
+  if (type === 'boolean') {
+    if (raw !== 'true' && raw !== 'false') throw new ConfigError(`env ${name}: expected true or false, got "${raw}"`);
+    return raw === 'true';
+  }
+  return raw;
+}
+
 /** Applies WEB__SECTION__KEY variables, converting the text to the type the schema declares. */
 export function applyEnv(config: Record<string, Json>, schema: Schema, env: Record<string, string | undefined>) {
   for (const [name, raw] of Object.entries(env)) {
@@ -75,7 +87,7 @@ export function applyEnv(config: Record<string, Json>, schema: Schema, env: Reco
     if (!type) throw new ConfigError(`env ${name}: no key ${section}.${key} in config/web.yaml`);
     const target = config[section];
     if (typeof target !== 'object' || target === null || Array.isArray(target)) continue;
-    target[key] = type === 'integer' ? Number(raw) : type === 'boolean' ? raw === 'true' : raw;
+    target[key] = envValue(name, raw, type);
   }
 }
 

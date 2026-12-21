@@ -376,7 +376,7 @@
   страницу, без картинки — плашка с буквой (D-go6-14 A). Сниппетов нет (контракт API не расширяли).
 - Стек: React 19, TypeScript strict, Vite 8, TanStack Query 5, CSS Modules; Vitest + Testing Library, Playwright
   (search-api подменён `page.route`), ESLint 10 flat + typescript-eslint, Prettier.
-- UI ходит только в `/api` того же origin: nginx в compose (`proxy_pass` срезает префикс), прокси Vite в dev; CORS в
+- UI ходит только в `/api` того же origin: nginx в compose (`rewrite … break` срезает префикс `/api`), прокси Vite в dev; CORS в
   search-api не добавляли (D-go6-2 A). CSP пускает картинки `upload.wikimedia.org` и запросы `*.wikipedia.org`; nginx заново резолвит `search-api` (Docker DNS), заголовки безопасности — в каждом `location`.
 - Режимы: три вкладки и «Сравнить»; по умолчанию гибрид (D-go6-3 B). BM25 листается на сервере (`from/size`),
   kNN и RRF — один запрос `k = 50` и страницы в браузере (D-go6-4 A); у гибрида рядом места в BM25 и kNN.
@@ -388,6 +388,23 @@
 - Конфигурация — `config/web.yaml` + `web/config.schema.json`, читается при сборке, env `WEB__<SECTION>__<KEY>`
   (D-go6-10); config-consistency знает про не-Python конфиги.
 - Не делали: журнал кликов (D-go6-12 A), сниппеты (D-go6-6), CORS.
+
+### D50. Поправки по глубокому саморевью go 6
+- `/suggest`: недописанное последнее слово (нет пробела после него) не «исправляется» в более короткое
+  (`how elast` давал `how east`); UI отправляет `q ` с пробелом, когда слово дописано. Исправление сохраняет регистр
+  слова пользователя. Ограничения term suggester (`prefix_length` 1, `min_word_length` 4, `missing`) описаны в README.
+- UI: «возможно, вы имели в виду» только из свежего ответа (не из `keepPreviousData` прошлого текста); наведение мыши
+  не меняет выбранную клавиатурой подсказку; группы подсказок — `role="group"` с подписью; после смены страницы фокус
+  на строке итога (`aria-live`). `AbortSignal.any`/`timeout` — с запасным вариантом (Safari < 17.4 ниже цели сборки
+  Vite). BM25: страницы и глубокие ссылки не выходят за `paging.max_window` (запрос последней страницы, а не 400).
+  Миниатюры — порциями по 50 заголовков (лимит MediaWiki).
+- Правила слоёв ESLint: `app` не ходит в `api` и TanStack, `components` — в TanStack, `domain` — в `config`.
+  Переменные `WEB__…` разбираются строго (`1` — не `true`, пустое — не 0).
+- Поставка: `engines` Node — как требуют зависимости (`^22.22.2 || ^24.15.0 || >=26`); тест: `config/web.yaml` не
+  выходит за лимиты `config/search-api.yaml`; e2e темы проверяет именно скрипт до первой отрисовки.
+- Известно и оставлено: время в итоге — замер запроса, при ответе из кеша TanStack (Назад, смена вкладки) показывается
+  время того запроса; гибрид с местами BM25/kNN делает три запроса к search-api (два вычисления вектора) — так задумано
+  (`design.md`); `script-src 'unsafe-inline'` ради скрипта темы.
 
 ## Инфраструктура (prep)
 

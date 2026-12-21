@@ -5,7 +5,7 @@
   "description": "Web UI of wikipedia-search-engine: BM25, semantic and hybrid search over search-api",
   "type": "module",
   "engines": {
-    "node": ">=22.12.0"
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
   },
   "scripts": {
     "dev": "vite",

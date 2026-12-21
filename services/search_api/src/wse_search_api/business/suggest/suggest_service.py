@@ -45,14 +45,15 @@ class WikiSuggestService:
         count = limits.default_size if size is None else size
         if not 1 <= count <= limits.max_size:
             raise InvalidQueryError(f"size must be between 1 and {limits.max_size}")
+        started = time.perf_counter()
         if len(normalize_query(text)) < limits.min_chars:
             return EMPTY
         query = validated_text(text, max_chars=limits.max_query_chars, max_terms=limits.max_query_terms)
-        started = time.perf_counter()
+        typing = not text[-1:].isspace()  # the box sends "q " once the last word is finished
         page = await self._index.suggest(
             build_suggest_body(query, size=count, params=self._params, timeout_ms=limits.timeout_ms)
         )
-        fix = None if page.articles else apply_corrections(query, page.corrections)
+        fix = None if page.articles else apply_corrections(query, page.corrections, last_word_typing=typing)
         _log.info(
             "suggest",
             extra={

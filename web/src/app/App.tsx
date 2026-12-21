@@ -51,6 +51,8 @@ export function App() {
                 onPage={(page) => {
                   navigate({ ...state, q, page });
                   window.scrollTo({ top: 0 });
+                  // Focus leaves the pager (its "next" may become disabled) for the summary of the new page.
+                  document.getElementById('results-summary')?.focus({ preventScroll: true });
                 }}
                 onPageOutOfRange={(page) => navigate({ ...state, q, page }, { replace: true })}
               />
