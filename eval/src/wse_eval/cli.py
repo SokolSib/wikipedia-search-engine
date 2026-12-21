@@ -32,6 +32,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         params = _params(",".join(args.param or [])) if args.command == "run" else {}
         # bad arguments are exit code 2 before any request, not "search-api unreachable" (1) halfway through a pool
         if args.command == "run":
+            if "endpoint" in params:  # pool reads it from --param-set; here it would go to search-api as a query param
+                raise ValueError("set the endpoint with --endpoint, not --param endpoint=...")
             check_request(params, args.endpoint)
         for params_set in params_sets:
             overrides = dict(params_set)
@@ -68,6 +70,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                 print(yaml.safe_dump(pool, allow_unicode=True, sort_keys=False))
     except (httpx.HTTPError, RuntimeError, ValueError) as exc:  # ValueError: a hit URL is not a /wiki/ page
         print(f"error: {exc}", file=sys.stderr)
+        return 1
+    except KeyError as exc:  # 200 with another body: not search-api, or an incompatible version of it
+        print(f"error: the search-api answer has no field {exc}: is --api a search-api?", file=sys.stderr)
         return 1
     return 0
 

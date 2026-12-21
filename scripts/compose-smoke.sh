@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Smoke test of the running compose stack as a browser sees it (go 6, AC-7): the UI and /api through nginx.
-# CI starts `docker compose up -d web` (web + search-api + elasticsearch + embedding-service; no crawler, no index),
-# so search answers 503 index_unavailable - which proves the request went nginx -> search-api -> Elasticsearch.
+# CI starts `docker compose up -d --wait web embedding-service` (web + search-api + elasticsearch + embedding-service;
+# no crawler, no index), so search answers 503 index_unavailable - which proves the request went
+# nginx -> search-api -> Elasticsearch; /api/ready must also see the embedding-service (model loaded, gRPC SERVING).
 # Usage: scripts/compose-smoke.sh [base_url]   (default http://localhost:8080)
 set -euo pipefail
 
@@ -45,6 +46,14 @@ echo "ok   /api/search -> search-api -> Elasticsearch (503 index_unavailable: no
 body="$(curl -s -w '\n%{http_code}' "$BASE/api/ready")"
 grep -q '"elasticsearch":"ok"' <<<"$body" || fail "/api/ready: Elasticsearch is not reachable from search-api: $body"
 echo "ok   /api/ready sees Elasticsearch"
+
+# The model warms up after the container starts: poll until search-api sees the embedding-service as ok.
+deadline=$((SECONDS + 120))
+until grep -q '"embedding":"ok"' <<<"$(curl -s "$BASE/api/ready")"; do
+  (( SECONDS < deadline )) || fail "/api/ready: embedding-service is not ok in 120 s: $(curl -s "$BASE/api/ready")"
+  sleep 2
+done
+echo "ok   /api/ready sees the embedding-service (gRPC health SERVING)"
 
 [[ "$(status_of "$BASE/api/search?q=x&unknown=1")" == 422 ]] || fail "query string does not reach search-api intact"
 echo "ok   query string passes nginx unchanged (422 on an unknown parameter)"

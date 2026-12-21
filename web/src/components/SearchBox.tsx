@@ -3,6 +3,7 @@
 import { IconSearch, IconX } from '@tabler/icons-react';
 import { useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { config } from '../config';
+import { safeArticleUrl } from '../domain/articles';
 import { SEARCH_MODES, type SearchMode } from '../domain/modes';
 import { normalizeQuery } from '../domain/query';
 import { useSuggest } from '../hooks/useSuggest';
@@ -51,7 +52,8 @@ export function SearchBox({ value, onChange, onSearch }: Props) {
   const take = (item: SuggestItem) => {
     close();
     if (item.kind === 'article') {
-      if (/^https?:\/\//iu.test(item.url)) window.open(item.url, '_blank', 'noopener,noreferrer');
+      const href = safeArticleUrl(item.url);
+      if (href) window.open(href, '_blank', 'noopener,noreferrer');
     } else if (item.kind === 'fix') {
       onChange(item.text);
       onSearch(item.text);

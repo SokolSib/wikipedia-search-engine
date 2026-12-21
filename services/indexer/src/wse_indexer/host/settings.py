@@ -96,3 +96,15 @@ class IndexerSettings(SettingsModel):
     body: BodySection
     embedding: EmbeddingSection
     vectors: VectorsSection
+
+
+def config_warnings(settings: IndexerSettings) -> list[str]:
+    """Valid but suspicious combinations, logged at the start. Not errors: they depend on the cluster, not the file."""
+    warnings: list[str] = []
+    if settings.index.replicas > 0 and settings.index.wait_for_status is HealthStatus.GREEN:
+        # Green needs every replica assigned, i.e. a node per copy: fine on a cluster, a sure timeout on one node.
+        warnings.append(
+            f"index.replicas = {settings.index.replicas} with index.wait_for_status = green: on a single-node "
+            f"Elasticsearch the index never becomes green and every run fails after index.ready_timeout_s"
+        )
+    return warnings

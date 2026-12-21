@@ -272,6 +272,17 @@ async def test_switch_with_unknown_outcome_keeps_the_new_index() -> None:
     assert "wiki_pages_v1" in index.indices  # the request may have been applied: never delete what may serve
 
 
+async def test_cancellation_during_the_switch_keeps_the_new_index_and_says_the_outcome_is_unknown() -> None:
+    index = FakeIndex(switch_error=asyncio.CancelledError())
+    report = IndexReport(alias=ALIAS)
+
+    with pytest.raises(asyncio.CancelledError):
+        await service(corpus(), index).run(report)
+
+    assert report.switch_sent and not report.switched  # the CLI logs "outcome unknown, check GET _alias/..."
+    assert "wiki_pages_v1" in index.indices  # the request may have been applied
+
+
 async def test_commit_failure_deletes_the_verified_index_before_any_switch() -> None:
     uow, index = FakeUow(commit_error=OSError("connection lost")), FakeIndex()
     indexer = WikiIndexerService(pages=corpus(), uow=uow, index=index, embedder=FakeEmbedder(), options=options())
@@ -383,7 +394,9 @@ async def test_vector_of_the_wrong_size_fails_the_run() -> None:
         await service(corpus(), FakeIndex(), FakeEmbedder(dims=8)).run()
 
 
-async def test_reindex_gives_the_same_vectors() -> None:
+async def test_reindex_embeds_the_same_text_again() -> None:
+    """A rerun sends the model the same text per page (title + lead). The fake embedder is a pure function of the
+    text, so equal vectors here prove equal input, not that the real model is deterministic."""
     index = FakeIndex()
     first = await service(corpus(), index).run()
     second = await service(corpus(), index).run()  # keep_previous = 1: v1 stays for comparison

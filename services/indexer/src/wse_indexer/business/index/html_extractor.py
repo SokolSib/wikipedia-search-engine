@@ -1,6 +1,7 @@
 """HTML of a stored page -> title and body (course HW Indexer, steps 2-3). Pure functions, no IO.
 
-- Title: the whole text of ``h1#firstHeading`` (italic titles have no ``span.mw-page-title-main``).
+- Title: the whole text of ``h1#firstHeading`` (italic titles have no ``span.mw-page-title-main``), its text nodes glued
+  as they are and whitespace collapsed — the way the crawler stores ``pages.title``, so ``<i>X</i>-Men`` is "X-Men".
 - Body: text of ``body.content_selector`` (``#mw-content-text``) without ``script`` and ``style`` — owner decision
   go 2 (D-go2-4 A, "minimum of the assignment"); more selectors and whole tail sections (See also, References, …)
   can be cut by configuration. Text nodes are joined with a space (adjacent table cells and list items would glue
@@ -57,7 +58,9 @@ def extract_title(tree: LexborHTMLParser) -> str | None:
     node = tree.css_first(TITLE_SELECTOR)
     if node is None:
         return None
-    return normalize_text(node.text(separator=" ")) or None
+    # No separator: "<i>X</i>-Men" must stay "X-Men" (a heading has no cells or list items to keep apart). Same
+    # normalization as the crawler's page_parser, so h1 and pages.title compare equal (title_mismatches).
+    return " ".join(node.text(separator="").split()) or None
 
 
 def extract_body(tree: LexborHTMLParser, rules: ExtractionRules) -> str | None:

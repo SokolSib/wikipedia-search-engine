@@ -31,14 +31,20 @@ from wse_search_api.domain.suggestion import SuggestedArticle, SuggestPage, Term
 _CLIENT_ARGUMENTS = {"from": "from_", "_source": "source"}
 # Elasticsearch is overloaded (rejected execution, circuit breaker) or not ready: retryable, not a bad request.
 _UNAVAILABLE_STATUSES = frozenset({429, 503})
+_EMBEDDING_FIELD = "embedding"  # dense_vector field of the contract (wse_contracts.index_schema.FIELDS)
 _log = logging.getLogger(__name__)
 
 
 class EsSearchIndex:
-    def __init__(self, client: AsyncElasticsearch, *, alias: str, request_timeout_s: float) -> None:
+    def __init__(
+        self, client: AsyncElasticsearch, *, alias: str, request_timeout_s: float, embedding_dims: int
+    ) -> None:
+        """``embedding_dims``: size of the query vectors search-api accepts from embedding-service; ``/ready`` compares
+        it with ``dims`` of the index mapping, which the indexer writes from its own config (``vectors.dims``)."""
         self._es = client
         self._alias = alias
         self._request_timeout_s = request_timeout_s
+        self._embedding_dims = embedding_dims
 
     @property
     def alias(self) -> str:
@@ -107,21 +113,38 @@ class EsSearchIndex:
     async def readiness(self) -> Readiness:
         checks = {"elasticsearch": "ok", "index": "ok"}
         try:
-            mappings = await self._es.indices.get_mapping(index=self._alias)
+            # the search timeout, not the client default (10 s): a probe must not hang longer than a search
+            mappings = await self._es.options(request_timeout=self._request_timeout_s).indices.get_mapping(
+                index=self._alias
+            )
         except NotFoundError:
             checks["index"] = f"alias '{self._alias}' does not exist (run the indexer)"
-        except (TransportError, ApiError) as exc:
+        except ApiError as exc:  # Elasticsearch answered: name the status, "unreachable" would mislead
+            _log.warning("readiness: elasticsearch error", extra={"status": exc.meta.status, "error": str(exc)})
+            checks["elasticsearch"] = f"error ({exc.meta.status})"
+            checks["index"] = "unknown"
+        except TransportError as exc:
             _log.warning("readiness: elasticsearch unreachable", extra={"error": str(exc)})
             checks["elasticsearch"] = "unreachable"
             checks["index"] = "unknown"
         else:
-            versions = {
-                name: mapping.get("mappings", {}).get("_meta", {}).get("schema_version")
-                for name, mapping in mappings.body.items()
-            }
-            if wrong := sorted(name for name, version in versions.items() if version != SCHEMA_VERSION):
-                checks["index"] = f"schema_version != {SCHEMA_VERSION} in {', '.join(wrong)}"
+            checks["index"] = self._index_check(mappings.body)
         return Readiness(checks=checks)
+
+    def _index_check(self, mappings: Mapping[str, Any]) -> str:
+        """Schema version of the contract, then ``embedding.dims`` = the size of the query vectors: a mismatch would
+        fail every ``/semantic`` and ``/hybrid`` call with 502, ``/ready`` names it instead."""
+        versions = {
+            name: mapping.get("mappings", {}).get("_meta", {}).get("schema_version")
+            for name, mapping in mappings.items()
+        }
+        if wrong := sorted(name for name, version in versions.items() if version != SCHEMA_VERSION):
+            return f"schema_version != {SCHEMA_VERSION} in {', '.join(wrong)}"
+        for name, mapping in sorted(mappings.items()):
+            dims = mapping.get("mappings", {}).get("properties", {}).get(_EMBEDDING_FIELD, {}).get("dims")
+            if dims != self._embedding_dims:
+                return f"index embedding dims {dims} in {name}, query vectors {self._embedding_dims}"
+        return "ok"
 
 
 def _hit(hit: Mapping[str, Any]) -> SearchHit:

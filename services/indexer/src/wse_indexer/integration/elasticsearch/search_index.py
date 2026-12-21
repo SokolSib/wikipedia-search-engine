@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
+from http import HTTPStatus
 from typing import Any
 
 from elasticsearch import ApiError, AsyncElasticsearch, NotFoundError, TransportError
@@ -22,6 +23,9 @@ from wse_indexer.domain.errors import (
     SearchIndexUnavailableError,
 )
 from wse_indexer.domain.page import BulkFailure, BulkResult, IndexDocument
+
+_SUCCESS = range(200, 300)
+_CLIENT_ERROR = range(400, 500)
 
 
 @dataclass(frozen=True, slots=True)
@@ -146,19 +150,31 @@ class EsSearchIndex:
         return int(response["count"])
 
     async def switch_alias(self, alias: str, *, to: str, remove_from: Sequence[str]) -> None:
-        # must_exist: without it ES applies the "add" and reports a missing "remove" only in "errors" (HTTP 200),
-        # leaving the alias on two indices; with it the whole request is rejected and nothing changes.
+        # One atomic request, every remove before the add:
+        # 1. remove with must_exist from each index the run saw: without it ES applies the "add" and reports a missing
+        #    "remove" only in "errors" (HTTP 200), leaving the alias on two indices; with it a concurrent change
+        #    rejects the whole request and nothing changes.
+        # 2. remove from every "<alias>_v*" with must_exist false (sweep): the advisory lock is released at commit,
+        #    before the switch, so two runs that both saw no alias (two first runs) would each only "add" and leave the
+        #    alias on two versions (duplicate hits). The sweep keeps the alias on exactly one index whatever the runs
+        #    saw. Chosen over switching inside the locked transaction: the guarantee lives in the atomic request
+        #    itself and does not depend on the PostgreSQL session (a dropped connection releases the lock silently).
+        #    When the sweep finds nothing, ES still applies the request and reports it as a 404 in "action_results".
         actions: list[dict[str, Any]] = [
             {"remove": {"index": old, "alias": alias, "must_exist": True}} for old in remove_from
         ]
+        actions.append({"remove": {"index": f"{alias}_v*", "alias": alias, "must_exist": False}})
         actions.append({"add": {"index": to, "alias": alias}})
         try:
             response = await self._es.indices.update_aliases(actions=actions)
-        except ApiError as exc:  # an answer: the atomic request was not applied
-            raise AliasSwitchRejectedError(f"alias {alias} was not switched to {to}: {exc}") from exc
+        except ApiError as exc:
+            if exc.status_code in _CLIENT_ERROR:  # 4xx: rejected: the atomic request was not applied
+                raise AliasSwitchRejectedError(f"alias {alias} was not switched to {to}: {exc}") from exc
+            # 5xx: the cluster may have applied it before failing (e.g. the master acked late) — never delete
+            raise SearchIndexUnavailableError(f"switch of alias {alias} to {to} has unknown outcome: {exc}") from exc
         except TransportError as exc:  # no answer: it may or may not have been applied
             raise SearchIndexUnavailableError(f"switch of alias {alias} to {to} has unknown outcome: {exc}") from exc
-        if response.body.get("errors"):
+        if response.body.get("errors") and not _only_sweep_missed(response.body):
             raise SearchIndexUnavailableError(f"alias {alias} switch reported errors: {response.body}")
 
     async def delete_index(self, name: str) -> None:
@@ -166,6 +182,16 @@ class EsSearchIndex:
             await self._es.indices.delete(index=name, ignore_unavailable=True)
         except (TransportError, ApiError) as exc:
             raise SearchIndexUnavailableError(f"cannot delete index {name}: {exc}") from exc
+
+
+def _only_sweep_missed(body: dict[str, Any]) -> bool:
+    """``errors: true`` of a switch is expected only when the sweep found no alias to remove: a "remove" with 404.
+    A must_exist remove cannot end here (it rejects the whole request), so any other failed action is unexpected."""
+    results = body.get("action_results") or []
+    failed = [r for r in results if r.get("status") not in _SUCCESS]
+    return bool(results) and all(
+        r.get("status") == HTTPStatus.NOT_FOUND and r.get("action", {}).get("type") == "remove" for r in failed
+    )
 
 
 def _failure(item: dict[str, Any]) -> BulkFailure:

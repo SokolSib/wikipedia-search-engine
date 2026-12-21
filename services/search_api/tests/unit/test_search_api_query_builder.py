@@ -37,6 +37,8 @@ def test_normalize_query(raw: str, expected: str) -> None:
         ("计算机科学历史", 7),  # one token per Han character
         ("C# .NET", 2),
         ("snake_case", 1),
+        ("हिन्दी भाषा", 2),  # Devanagari vowel signs and virama (M*) are inside the word, not separators
+        ("مَكْتَبَةٌ عَرَبِيَّةٌ", 2),  # Arabic harakat (Mn)
     ],
 )
 def test_count_terms_like_the_standard_analyzer(text: str, terms: int) -> None:

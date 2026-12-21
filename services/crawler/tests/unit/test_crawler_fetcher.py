@@ -264,20 +264,42 @@ async def test_malformed_location_is_a_per_url_failure(make: Callable[..., HttpP
 async def test_retry_after_pauses_every_worker(make: Callable[..., HttpPageFetcher], sleeps: Sleeps) -> None:
     clock = FakeClock()
     limiter = clock.limiter()
-    handler = sequence(
-        httpx.Response(429, headers={"retry-after": "5"}),
-        httpx.Response(200, text="x", headers=HTML),
-        httpx.Response(200, text="y", headers=HTML),
-    )
-    fetcher = make(handler, sleeps, limiter=limiter)
-    await fetcher.fetch(url("A"))
+    handler = sequence(httpx.Response(429, headers={"retry-after": "5"}), httpx.Response(200, text="x", headers=HTML))
+    assert (await make(handler, sleeps, limiter=limiter).fetch(url("A"))).html == "x"
+    assert sleeps == []  # the pause is the shared limiter's, not this fetcher's own backoff
     clock.sleeps.clear()
-    clock.now -= 5  # as if another worker asked right after the 429
+    clock.now -= 5  # rewind: another worker asks right after the 429, before the 5 s are over
 
-    limiter.defer(5)
     await limiter.acquire()
 
     assert clock.sleeps == [pytest.approx(5, abs=0.01)]
+
+
+@pytest.mark.parametrize("max_retries", [0, 1])
+async def test_retry_after_on_the_last_attempt_still_pauses_every_worker(
+    make: Callable[..., HttpPageFetcher], sleeps: Sleeps, max_retries: int
+) -> None:
+    clock = FakeClock()
+    limiter = clock.limiter()
+    fetcher = make(
+        lambda request: httpx.Response(429, headers={"retry-after": "5"}),
+        sleeps,
+        limiter=limiter,
+        max_retries=max_retries,
+    )
+    with pytest.raises(FetchError):
+        await fetcher.fetch(url("A"))  # the URL gives up, the server's pause must still hold for the others
+    clock.sleeps.clear()
+
+    await limiter.acquire()
+
+    assert clock.sleeps == [pytest.approx(5, abs=0.01)]
+
+
+async def test_nul_characters_are_dropped_from_the_page(make: Callable[..., HttpPageFetcher], sleeps: Sleeps) -> None:
+    response = httpx.Response(200, content=b"<p>a\x00b</p>", headers=HTML)
+
+    assert (await make(lambda request: response, sleeps).fetch(url("A"))).html == "<p>ab</p>"
 
 
 async def test_redirect_loop_is_cut(make: Callable[..., HttpPageFetcher], sleeps: Sleeps) -> None:

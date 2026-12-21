@@ -20,7 +20,7 @@ from wse_search_api.business.search.validation import (
 from wse_search_api.business.semantic.knn_query_builder import build_knn_body
 from wse_search_api.domain.errors import InvalidQueryError
 from wse_search_api.domain.query import MAX_NUM_CANDIDATES, KnnParams, SemanticQuery
-from wse_search_api.domain.result import RankedResult
+from wse_search_api.domain.result import RankedResult, SearchHit
 from wse_search_api.integration.abstractions import EmbeddingClient, SearchIndex
 
 _log = logging.getLogger(__name__)
@@ -42,6 +42,12 @@ def validated_k(k: int | None, limits: RankedLimits) -> int:
     if not 1 <= value <= limits.max_k:
         raise InvalidQueryError(f"k must be between 1 and {limits.max_k}")
     return value
+
+
+def ranked_hits(hits: tuple[SearchHit, ...]) -> tuple[SearchHit, ...]:
+    """kNN hits best first, equal scores by url: a stable order between runs (``/search`` breaks ties by id, ``/hybrid``
+    by url). At most ``knn.max_k`` hits, so sorting here costs nothing."""
+    return tuple(sorted(hits, key=lambda hit: (-hit.score, hit.url)))
 
 
 def check_candidates(params: KnnParams, k: int, *, bound: str = "k") -> None:
@@ -93,7 +99,7 @@ class WikiSemanticService:
                 "overrides": sorted(overrides) if overrides else None,
             },
         )
-        return RankedResult(hits=page.hits, k=query.k)
+        return RankedResult(hits=ranked_hits(page.hits), k=query.k)
 
     def _validate(self, text: str, *, k: int | None, overrides: dict[str, object]) -> SemanticQuery:
         limits = self._limits

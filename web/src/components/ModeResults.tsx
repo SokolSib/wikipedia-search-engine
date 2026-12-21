@@ -64,7 +64,7 @@ export function ModeResults({ mode, q, page, onPage, onPageOutOfRange }: Props) 
       <ResultList
         mode={mode}
         hits={data.hits}
-        start={offsetOf(page, config.search.page_size) + 1}
+        start={offsetOf(data.page, config.search.page_size) + 1} // the page of the hits shown, not the one loading
         sources={sourceRanks}
         stale={result.isStale}
       />

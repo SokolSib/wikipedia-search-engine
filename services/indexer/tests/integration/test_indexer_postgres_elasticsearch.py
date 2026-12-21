@@ -330,6 +330,37 @@ async def test_switch_is_rejected_as_a_whole_when_the_alias_moved(
     assert list(es_sync.indices.get_alias(name=alias).body) == [f"{alias}_manual"]  # not on two indices
 
 
+async def test_switch_leaves_the_alias_on_one_version_whatever_the_run_saw(
+    es_index: EsSearchIndex, es_sync: Elasticsearch, alias: str
+) -> None:
+    for name in (f"{alias}_v1", f"{alias}_v2", f"{alias}_v3"):
+        es_sync.indices.create(index=name, settings={"number_of_replicas": 0})
+
+    await es_index.switch_alias(alias, to=f"{alias}_v1", remove_from=[])  # first switch: nothing to sweep, no error
+    assert list(es_sync.indices.get_alias(name=alias).body) == [f"{alias}_v1"]
+
+    # Two first runs both saw no alias (the lock is released before the switch): the later one must not add a second
+    # target. A stray second target left by such a race is swept as well.
+    es_sync.indices.put_alias(index=f"{alias}_v2", name=alias)
+    await es_index.switch_alias(alias, to=f"{alias}_v3", remove_from=[])
+
+    assert list(es_sync.indices.get_alias(name=alias).body) == [f"{alias}_v3"]
+
+
+async def test_any_2xx_page_is_indexed(settings: IndexerSettings, es_sync: Elasticsearch) -> None:
+    seed(
+        settings,
+        [
+            (f"https://en.wikipedia.org/wiki/S{status}", f"S{status}", html(f"S{status}", "Body."), status)
+            for status in (200, 203, 299, 304, 404, 500)
+        ],
+    )
+
+    report = await run(settings)
+
+    assert (report.read, report.indexed) == (3, 3)  # the crawler stores every 2xx; 3xx-5xx are not pages
+
+
 async def test_schema_version_tells_a_built_index_from_an_auto_created_one(
     es_index: EsSearchIndex, es_sync: Elasticsearch, alias: str
 ) -> None:

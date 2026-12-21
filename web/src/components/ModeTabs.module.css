@@ -23,6 +23,11 @@
   cursor: pointer;
 }
 
+.tab:focus-visible {
+  /* .tabs clips overflow (no scrollbar, see above): the global ring (offset 2px) would be cut, so draw it inside. */
+  outline-offset: -2px;
+}
+
 .tab:hover {
   color: var(--ink);
 }

@@ -41,7 +41,8 @@ def test_indexer_reaches_the_embedding_service_on_its_configured_port() -> None:
 
     assert indexer["environment"]["INDEXER__EMBEDDING__ADDRESS"] == f"embedding-service:{port}"
     assert indexer["depends_on"]["embedding-service"]["condition"] == "service_healthy"
-    assert f"{port}:{port}" in services["embedding-service"]["ports"]
+    # published on loopback only: Elasticsearch and the stack run without security (D51)
+    assert f"127.0.0.1:{port}:{port}" in services["embedding-service"]["ports"]
 
 
 def test_web_proxies_api_to_search_api_on_its_configured_port() -> None:
@@ -54,3 +55,11 @@ def test_web_proxies_api_to_search_api_on_its_configured_port() -> None:
     assert "resolver 127.0.0.11" in nginx  # a recreated search-api container is found again
     assert compose["services"]["web"]["depends_on"]["search-api"]["condition"] == "service_started"
     assert (ROOT / "web" / "Dockerfile.dockerignore").is_file()  # the root .dockerignore excludes web/
+
+
+def test_every_published_port_is_loopback_only() -> None:
+    """Elasticsearch runs without security: nothing of the stack may listen on the LAN (D51)."""
+    compose = yaml.safe_load((ROOT / "docker-compose.yml").read_text(encoding="utf-8"))
+    published = [port for service in compose["services"].values() for port in service.get("ports", [])]
+    assert published
+    assert all(str(port).startswith("127.0.0.1:") for port in published), published

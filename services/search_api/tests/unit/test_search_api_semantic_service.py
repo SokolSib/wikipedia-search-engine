@@ -15,7 +15,7 @@ from wse_search_api.domain.errors import (
     SearchUnavailableError,
 )
 from wse_search_api.domain.query import HybridParams
-from wse_search_api.domain.result import SearchPage
+from wse_search_api.domain.result import SearchHit, SearchPage
 
 
 def page(*titles: str) -> SearchPage:
@@ -157,3 +157,37 @@ async def test_a_branch_of_weight_0_is_not_run() -> None:
 async def test_override_values_are_exact_and_finite(overrides: dict[str, object]) -> None:
     with pytest.raises(InvalidQueryError, match="invalid value"):
         await hybrid_service(debug=True).hybrid("x", k=5, overrides=overrides)
+
+
+def _tied(*urls: str) -> SearchPage:
+    return SearchPage(hits=tuple(SearchHit(title=url, url=url, score=0.9) for url in urls), total=len(urls), took_ms=1)
+
+
+async def test_semantic_breaks_equal_scores_by_url() -> None:
+    index = FakeSearchIndex(page=SearchPage(hits=(*_tied("c", "a").hits, hit("Top", 0.95)), total=3, took_ms=1))
+
+    result = await semantic_service(index).semantic("x", k=3)
+
+    assert [item.url for item in result.hits] == ["https://en.wikipedia.org/wiki/Top", "a", "c"]
+
+
+async def test_hybrid_ranks_knn_hits_in_the_order_of_semantic() -> None:
+    # Elasticsearch returns the tie as c, a; RRF must rank a first, as /semantic shows it
+    index = FakeSearchIndex(knn_page=_tied("c", "a"))
+
+    result = await hybrid_service(index, hybrid=HybridParams(bm25_weight=0.0)).hybrid("x", k=2)
+
+    assert [item.url for item in result.hits] == ["a", "c"]
+    assert result.hits[0].score > result.hits[1].score  # ranks 1 and 2, not a tie broken by RRF
+
+
+async def test_hybrid_does_not_bound_the_overrides_of_a_branch_that_is_off() -> None:
+    index = FakeSearchIndex(page=page("Elasticsearch"))
+
+    result = await hybrid_service(index, debug=True).hybrid(
+        "x", k=5, overrides={"knn_weight": 0.0, "num_candidates": 20}
+    )
+
+    assert [item.title for item in result.hits] == ["Elasticsearch"]
+    with pytest.raises(InvalidQueryError, match="invalid value"):  # types are still checked
+        await hybrid_service(debug=True).hybrid("x", k=5, overrides={"knn_weight": 0.0, "num_candidates": 15.9})

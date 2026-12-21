@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
 from pathlib import Path
 
+import psycopg
 import pytest
+from wse_crawler.domain.errors import RobotsUnavailableError
+from wse_crawler.domain.report import CrawlReport
 from wse_crawler.host import cli
 from wse_crawler.host.settings import SERVICE_NAME, CrawlerSettings
 from wse_settings import ConfigError, load_settings
@@ -37,6 +41,11 @@ def test_env_overrides_a_limit() -> None:
     assert load(CRAWLER__CRAWL__MAX_PAGES="20").crawl.max_pages == 20
 
 
+def test_env_overrides_a_list_as_json() -> None:
+    crawl = load(CRAWLER__CRAWL__EXCLUDED_NAMESPACES='["Special", "File"]').crawl
+    assert crawl.excluded_namespaces == ["Special", "File"]
+
+
 @pytest.mark.parametrize(
     ("key", "value", "message"),
     [
@@ -65,3 +74,42 @@ def test_cli_exits_2_on_configuration_error(
 
     assert cli.main([]) == 2
     assert "crawl.max_pages" in capsys.readouterr().err
+
+
+def _fail_crawl_with(monkeypatch: pytest.MonkeyPatch, error: BaseException) -> None:
+    """Run the CLI on the repository config with ``crawl()`` replaced by one that raises ``error``."""
+    monkeypatch.setenv("WSE_CONFIG_DIR", str(CONFIG_DIR))
+    monkeypatch.setenv("PG_PASSWORD", "placeholder")
+    monkeypatch.setattr(cli, "configure_logging", lambda settings: None)  # keep pytest's log capture handler
+
+    async def crawl(settings: CrawlerSettings, seed: str) -> CrawlReport:
+        raise error
+
+    monkeypatch.setattr(cli, "crawl", crawl)
+
+
+@pytest.mark.parametrize(
+    ("error", "message"),
+    [
+        (RobotsUnavailableError("robots.txt: HTTP 503"), "crawl failed: robots.txt: HTTP 503"),
+        (ExceptionGroup("worker", [RobotsUnavailableError("robots.txt: HTTP 503")]), "crawl failed: robots.txt"),
+        (ExceptionGroup("worker", [psycopg.OperationalError("connection lost")]), "cannot reach PostgreSQL"),
+    ],
+)
+def test_cli_exits_1_on_crawl_errors_also_from_a_task_group(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, error: BaseException, message: str
+) -> None:
+    _fail_crawl_with(monkeypatch, error)
+
+    assert cli.main([]) == 1
+    assert message in caplog.text
+
+
+@pytest.mark.parametrize("error", [asyncio.CancelledError(), BaseExceptionGroup("worker", [KeyboardInterrupt()])])
+def test_cli_exits_130_when_interrupted(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, error: BaseException
+) -> None:
+    _fail_crawl_with(monkeypatch, error)
+
+    assert cli.main([]) == cli.EXIT_INTERRUPTED
+    assert "interrupted" in caplog.text

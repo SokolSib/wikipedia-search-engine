@@ -31,8 +31,7 @@ class RateLimiter:
 
     async def acquire(self) -> None:
         async with self._lock:  # FIFO: waiting workers get their turn in order
-            now = self._clock()
-            delay = self._next_start - now
-            if delay > 0:
+            # Loop: a defer() made while this worker sleeps moves _next_start further; sleep out the rest of it too.
+            while (delay := self._next_start - self._clock()) > 0:
                 await self._sleep(delay)
-            self._next_start = max(now, self._next_start) + self._interval
+            self._next_start = max(self._clock(), self._next_start) + self._interval

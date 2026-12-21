@@ -5,23 +5,31 @@
 **nDCG@10, MRR@10, Recall@10, Precision@10** (смотрим вместе, не по одной) и задержку **P50 / P99** на стороне клиента.
 Результаты подбора параметров — журнал в [`docs/tuning.md`](../docs/tuning.md).
 
-```powershell
-# окно search-api: для --param и pool нужен debug-режим — переменная задаётся ДО запуска сервиса
-$env:SEARCH_API__DEBUG__ALLOW_PARAM_OVERRIDES = "true"
+```bash
+# терминал search-api: для --param и pool нужен debug-режим — переменная задаётся ДО запуска сервиса
+export SEARCH_API__DEBUG__ALLOW_PARAM_OVERRIDES=true
 uv run python -m wse_search_api
 
-# окно eval (127.0.0.1, а не localhost: на Windows первое соединение к localhost бывает ~2 с и портит P99)
+# терминал eval, из корня репозитория (по умолчанию --queries eval/queries.yaml)
 uv run python -m wse_eval run --api http://127.0.0.1:8000 --label default --repeat 5 --per-query
 # baseline = запрос ДЗ без minimum_should_match (пустое значение выключает его)
 uv run python -m wse_eval run --label baseline --param minimum_should_match= --repeat 5 --per-query
 uv run python -m wse_eval run --param tie_breaker=0.3 --param fuzziness=AUTO
-# kNN и гибрид (нужен embedding-service); k = 10 берётся из --k
+# kNN и гибрид (нужен embedding-service); k = 10 берётся из --k, endpoint — только из --endpoint
 uv run python -m wse_eval run --label semantic --endpoint semantic --repeat 5 --per-query
 uv run python -m wse_eval run --label hybrid-c10 --endpoint hybrid --param rank_constant=10 --repeat 5
-# кандидаты для разметки; пустой --param-set "" PowerShell 5.1 выбрасывает — конфигурацию задавать явно
+# кандидаты для разметки
 uv run python -m wse_eval pool --depth 20 --param-set "minimum_should_match=" --param-set "fuzziness=AUTO"
 # конфигурация пула может назвать свой endpoint
 uv run python -m wse_eval pool --depth 20 --param-set "endpoint=semantic" --param-set "endpoint=hybrid"
+```
+
+PowerShell (Windows) — те же команды `wse_eval`, отличаются переменная окружения и две оговорки:
+
+```powershell
+$env:SEARCH_API__DEBUG__ALLOW_PARAM_OVERRIDES = "true"   # затем uv run python -m wse_search_api
+# --api http://127.0.0.1:8000, а не localhost: на Windows первое соединение к localhost бывает ~2 с и портит P99
+# пустой --param-set "" PowerShell 5.1 выбрасывает — конфигурацию пула задавать явно, как выше
 ```
 
 `--repeat N` — каждый запрос N раз: выдача всех повторов обязана совпасть (колонка `stable`), задержка — по всем

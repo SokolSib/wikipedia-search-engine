@@ -13,5 +13,5 @@ class PageDao(Protocol):
         ...
 
     async def read_batch(self, after_id: int, limit: int) -> list[SourcePage]:
-        """Pages with ``status = 200`` and ``id > after_id`` in ``id`` order (keyset pagination)."""
+        """Pages with a 2xx ``status`` and ``id > after_id`` in ``id`` order (keyset pagination)."""
         ...

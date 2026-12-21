@@ -84,6 +84,25 @@ async def test_rate_limiter_does_not_bank_idle_time() -> None:
     assert now - started == pytest.approx(1.0)  # no burst after idling
 
 
+async def test_rate_limiter_waits_out_a_defer_made_while_sleeping() -> None:
+    now = 0.0
+    sleeps: list[float] = []
+
+    async def sleep(delay: float) -> None:
+        nonlocal now
+        sleeps.append(delay)
+        now += delay
+        if len(sleeps) == 1:
+            limiter.defer(10)  # another worker got 429 + Retry-After while this one sleeps
+
+    limiter = RateLimiter(1, clock=lambda: now, sleep=sleep)
+    await limiter.acquire()
+    await limiter.acquire()
+
+    assert sleeps == [1.0, 10.0]
+    assert now == 11.0
+
+
 def test_rate_must_be_positive() -> None:
     with pytest.raises(ValueError, match="positive"):
         RateLimiter(0)

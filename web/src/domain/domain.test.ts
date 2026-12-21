@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { displayUrl, initialOf, wikiTitleOf } from './articles';
+import { displayUrl, initialOf, safeArticleUrl, wikiTitleOf } from './articles';
 import { isViewMode, pagesOnServer } from './modes';
 import { pageCount, pagerItems, slicePage } from './paging';
 import { normalizeQuery } from './query';
@@ -81,5 +81,14 @@ describe('articles', () => {
 
   it('shows the address as a breadcrumb', () => {
     expect(displayUrl('https://en.wikipedia.org/wiki/Ra%C3%BAl_Rojas')).toBe('en.wikipedia.org › wiki › Raúl_Rojas');
+  });
+
+  it('links only http(s) addresses', () => {
+    expect(safeArticleUrl('https://en.wikipedia.org/wiki/Lucene')).toBe('https://en.wikipedia.org/wiki/Lucene');
+    expect(safeArticleUrl('HTTP://example.org/x')).toBe('HTTP://example.org/x');
+    expect(safeArticleUrl('javascript:alert(1)')).toBeUndefined();
+    expect(safeArticleUrl(' https://example.org')).toBeUndefined();
+    expect(safeArticleUrl('data:text/html,x')).toBeUndefined();
+    expect(safeArticleUrl('//example.org/x')).toBeUndefined();
   });
 });

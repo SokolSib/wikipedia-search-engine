@@ -11,6 +11,7 @@ of a value (go-0 analysis, decision D2), hence this small loader on top of plain
 
 from __future__ import annotations
 
+import json
 import os
 import re
 from collections.abc import Iterator, Mapping
@@ -220,8 +221,35 @@ def _apply_env(service: str, data: dict[str, Any], sources: dict[str, Source], e
             raise ConfigError(f"env:{name}: expected {prefix}<SECTION>__<KEY>")
         key = ".".join(parts)
         source = Source(SourceKind.ENV, name)
-        _set(data, key, env[name], source)
+        _set(data, key, _env_value(env[name], current=_get(data, parts)), source)
         sources[key] = source
+
+
+def _get(data: dict[str, Any], parts: list[str]) -> Any:
+    """The value the files gave the key, or None if the files do not have it."""
+    node: Any = data
+    for part in parts:
+        if not isinstance(node, dict) or part not in node:
+            return None
+        node = node[part]
+    return node
+
+
+def _env_value(raw: str, *, current: Any) -> Any:
+    """An environment variable is always a string; list and mapping keys (``excluded_namespaces``) need structure.
+
+    JSON is parsed only where the files hold a list or a mapping for that key
+    (``CRAWLER__CRAWL__EXCLUDED_NAMESPACES='["Special","File"]'``): a scalar key, a secret above all, is never
+    reinterpreted, whatever its first character. Anything else stays the raw string and pydantic coerces scalars
+    (``"5"`` -> 5). Invalid JSON is kept as the string, so the error names the variable and the key.
+    The value itself is never logged: it may be a secret.
+    """
+    if isinstance(current, (list, dict)):
+        try:
+            return json.loads(raw)
+        except json.JSONDecodeError:
+            pass
+    return raw
 
 
 def _describe(service: str, exc: ValidationError, sources: Mapping[str, Source]) -> str:

@@ -1,5 +1,6 @@
 // The three modes side by side (owner's layout B): every article of any top page with its place in each list.
 import { config } from '../config';
+import { safeArticleUrl } from '../domain/articles';
 import { SEARCH_MODES } from '../domain/modes';
 import { compareRows, type Hit } from '../domain/ranks';
 import { errorText } from '../hooks/errorMessage';
@@ -11,6 +12,16 @@ import { MODE_ICONS } from './modeIcons';
 import { Notice } from './Notice';
 import resultStyles from './Results.module.css';
 import { Thumbnail } from './Thumbnail';
+
+function ArticleLink({ url, title }: { url: string; title: string }) {
+  const href = safeArticleUrl(url);
+  if (!href) return <span className={styles.link}>{title}</span>;
+  return (
+    <a className={styles.link} href={href} target="_blank" rel="noreferrer">
+      {title}
+    </a>
+  );
+}
 
 export function CompareTable({ q }: { q: string }) {
   const lists = useTopLists(q, SEARCH_MODES);
@@ -34,8 +45,9 @@ export function CompareTable({ q }: { q: string }) {
       ))}
       {pending && rows.length === 0 ? (
         <p className={resultStyles.summary}>{strings.results.loading}</p>
-      ) : rows.length === 0 && failed.length === 0 ? (
-        <Notice tone="info">{strings.results.nothing(q)}</Notice>
+      ) : rows.length === 0 ? (
+        // Every failed mode already has its notice; "nothing found" only when no mode failed.
+        failed.length === 0 && <Notice tone="info">{strings.results.nothing(q)}</Notice>
       ) : (
         <div className={styles.scroll}>
           <table className={styles.table}>
@@ -62,9 +74,7 @@ export function CompareTable({ q }: { q: string }) {
                   <th scope="row">
                     <span className={styles.article}>
                       <Thumbnail title={row.title} src={thumbnails.get(row.url)} />
-                      <a href={row.url} target="_blank" rel="noreferrer">
-                        {row.title}
-                      </a>
+                      <ArticleLink url={row.url} title={row.title} />
                     </span>
                   </th>
                   {SEARCH_MODES.map((mode) => {

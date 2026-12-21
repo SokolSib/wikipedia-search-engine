@@ -12,7 +12,9 @@ searches never see a half-filled index, a failed run leaves the previous version
 4. Restore the refresh interval, refresh, wait for the health status; check ``count`` and the schema version.
    Anything wrong -> the new index is deleted, the alias stays.
 5. Commit (the lock is released), then one atomic ``_aliases`` request. Every ``remove`` must find the alias where
-   the run saw it, so a concurrent change rejects the whole switch instead of leaving the alias on two indices.
+   the run saw it, so a concurrent change rejects the whole switch instead of leaving the alias on two indices; the
+   same request also removes the alias from any other ``<alias>_v*``, so two runs that both saw no alias cannot leave
+   it on two versions (``EsSearchIndex.switch_alias``).
 6. Versions below the new one beyond ``index.keep_previous`` are deleted (higher ones may belong to a running build).
 """
 
@@ -114,6 +116,7 @@ class WikiIndexerService:
 
     async def _switch(self, report: IndexReport) -> None:
         opts = self._options
+        report.switch_sent = True  # set before the await: a cancellation inside it leaves the outcome unknown
         try:
             await self._index.switch_alias(opts.alias, to=report.index, remove_from=report.previous)
         except AliasSwitchRejectedError:

@@ -8,6 +8,7 @@ same way (analysis D-go3-3 A).
 
 from __future__ import annotations
 
+import itertools
 import re
 import unicodedata
 
@@ -19,7 +20,6 @@ def normalize_query(text: str) -> str:
 
 
 # The standard analyzer (UAX #29) splits on punctuation such as hyphens and makes one token per Han/kana character.
-_WORD = re.compile(r"\w+")
 _SINGLE_CHAR_SCRIPTS = re.compile(r"[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]")
 
 
@@ -30,11 +30,18 @@ def count_terms(text: str) -> int:
     ``3.14`` (2 instead of 1). Guards ``query.max_terms`` and ``bm25.fuzziness_max_terms``, so erring high is safe.
     """
     total = 0
-    for word in _WORD.findall(text):
+    words = ("".join(chars) for is_word, chars in itertools.groupby(text, _is_word_char) if is_word)
+    for word in words:
         singles = len(_SINGLE_CHAR_SCRIPTS.findall(word))
         rest = _SINGLE_CHAR_SCRIPTS.sub(" ", word).split()
         total += singles + len(rest)
     return total
+
+
+def _is_word_char(char: str) -> bool:
+    """``\\w`` plus combining marks (``M*``): Devanagari vowel signs and viramas, Arabic harakat are inside a word for
+    UAX #29, while ``\\w`` stops at them (``हिन्दी`` would count 3 terms)."""
+    return char.isalnum() or char == "_" or unicodedata.category(char).startswith("M")
 
 
 def _replacement(char: str) -> str:

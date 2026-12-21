@@ -8,6 +8,7 @@ it. A failure of either branch fails the request (503/504/502): a client asking 
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import logging
 import time
 from collections.abc import Callable, Coroutine
@@ -24,7 +25,12 @@ from wse_search_api.business.search.validation import (
     with_overrides,
 )
 from wse_search_api.business.semantic.knn_query_builder import build_knn_body
-from wse_search_api.business.semantic.semantic_service import RankedLimits, check_candidates, validated_k
+from wse_search_api.business.semantic.semantic_service import (
+    RankedLimits,
+    check_candidates,
+    ranked_hits,
+    validated_k,
+)
 from wse_search_api.domain.errors import InvalidQueryError
 from wse_search_api.domain.query import Bm25Params, HybridParams, KnnParams, SearchQuery
 from wse_search_api.domain.result import RankedResult, SearchPage
@@ -76,7 +82,8 @@ class WikiHybridService:
 
         async def semantic() -> SearchPage:
             vector = await self._embedder.embed(query.text)
-            return await self._index.search(build_knn_body(vector, k=window, params=query.knn, timeout_ms=timeout_ms))
+            page = await self._index.search(build_knn_body(vector, k=window, params=query.knn, timeout_ms=timeout_ms))
+            return dataclasses.replace(page, hits=ranked_hits(page.hits))  # the RRF ranks of /semantic's order
 
         # A branch of weight 0 is off: it is not run at all, so its failure (embedding-service down) cannot fail the
         # request and its cost is not paid (validation keeps at least one branch on).
@@ -121,16 +128,20 @@ class WikiHybridService:
         size = validated_k(k, limits)
         bm25, knn, hybrid = split_overrides(overrides, Bm25Params, KnnParams, HybridParams)
         defaults = self._defaults
+        fusion = with_overrides(defaults.hybrid, hybrid) if hybrid else defaults.hybrid
+        if fusion.window < size:
+            raise InvalidQueryError(f"window ({fusion.window}) must not be below k ({size})")
+        if fusion.bm25_weight == 0 and fusion.knn_weight == 0:
+            raise InvalidQueryError("bm25_weight and knn_weight must not both be 0")
         query = _HybridQuery(
             text=normalized,
             k=size,
             bm25=with_overrides(defaults.bm25, bm25) if bm25 else defaults.bm25,
             knn=with_overrides(defaults.knn, knn) if knn else defaults.knn,
-            hybrid=with_overrides(defaults.hybrid, hybrid) if hybrid else defaults.hybrid,
+            hybrid=fusion,
         )
-        if query.hybrid.window < size:
-            raise InvalidQueryError(f"window ({query.hybrid.window}) must not be below k ({size})")
-        if query.hybrid.bm25_weight == 0 and query.hybrid.knn_weight == 0:
-            raise InvalidQueryError("bm25_weight and knn_weight must not both be 0")
-        check_candidates(query.knn, query.hybrid.window, bound="window")
+        # Values are type-checked for both branches, but the bounds of a branch only when it runs: a branch of weight 0
+        # is not run, so knn_weight=0&num_candidates=20 is not a 422 about a kNN search that never happens.
+        if fusion.knn_weight > 0:
+            check_candidates(query.knn, fusion.window, bound="window")
         return query

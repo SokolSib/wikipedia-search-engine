@@ -1,4 +1,5 @@
-// Article helpers: the Wikipedia title of a page URL (for thumbnails) and the letter of its placeholder tile.
+// Article helpers: the Wikipedia title of a page URL (for thumbnails), the letter of its placeholder tile and the link
+// itself only when it is http(s).
 export function wikiTitleOf(url: string): string | null {
   const match = /\/wiki\/([^?#]+)/u.exec(url);
   if (!match?.[1]) return null;
@@ -22,4 +23,9 @@ export function displayUrl(url: string): string {
   } catch {
     return url;
   }
+}
+
+/** The URL as a link target only when it is http(s): a `javascript:` or `data:` URL from the API is never opened. */
+export function safeArticleUrl(url: string): string | undefined {
+  return /^https?:\/\//iu.test(url) ? url : undefined;
 }

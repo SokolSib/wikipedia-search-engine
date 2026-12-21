@@ -8,6 +8,8 @@
 - HTTP redirects are followed here, hop by hop (``max_redirects``): each target is checked against the allowed host
   and robots.txt **before** it is requested; each hop waits for the rate limiter.
 - An unknown charset falls back to UTF-8; a malformed ``Location`` is a per-URL failure, never a crash of the run.
+- NUL characters are dropped from the decoded HTML: PostgreSQL ``text`` cannot hold them (psycopg ``DataError``), and
+  one such page would otherwise stop the whole run. HTML forbids NUL anyway, browsers ignore or replace it.
 """
 
 from __future__ import annotations
@@ -78,16 +80,18 @@ class HttpPageFetcher:
             try:
                 return await self._attempt(url)
             except _RetryableError as exc:
+                delay = self._delay(attempt, exc.retry_after_s)
+                if exc.retry_after_s is not None:
+                    # The server's pause applies to every worker, also when this URL gives up (last attempt or
+                    # max_retries = 0): acquire() of any worker waits it out, this one included on a retry.
+                    self._limiter.defer(delay)
                 if attempt == attempts - 1:
                     raise FetchError(url, exc.reason, f"{exc.detail} (after {attempts} attempts)") from None
-                delay = self._delay(attempt, exc.retry_after_s)
                 _log.warning(
                     "retrying",
                     extra={"url": url, "attempt": attempt + 1, "reason": exc.detail, "delay_s": round(delay, 2)},
                 )
-                if exc.retry_after_s is not None:
-                    self._limiter.defer(delay)  # the server's pause applies to every worker; acquire() waits it out
-                else:
+                if exc.retry_after_s is None:
                     await self._sleep(delay)
         raise AssertionError("unreachable")  # pragma: no cover — the loop either returns or raises
 
@@ -162,7 +166,7 @@ def _decode(body: bytes, response: httpx.Response) -> str:
         codecs.lookup(encoding)
     except LookupError:  # unknown charset in Content-Type
         encoding = "utf-8"
-    return body.decode(encoding, errors="replace")
+    return body.decode(encoding, errors="replace").replace("\x00", "")  # NUL: see the module docstring
 
 
 def _retry_after(response: httpx.Response) -> float | None:

@@ -59,3 +59,8 @@
   font-size: 0.75rem;
   color: var(--faint);
 }
+
+.link {
+  min-width: 0;
+  overflow-wrap: anywhere; /* a long title without spaces wraps instead of widening the table */
+}

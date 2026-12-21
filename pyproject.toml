@@ -35,6 +35,7 @@ dev = [
 
 [tool.uv]
 package = false
+required-version = "==0.14.*"  # same uv as the Dockerfiles (ghcr.io/astral-sh/uv:0.14) and CI (setup-uv 0.14.x)
 
 [tool.uv.workspace]
 members = ["libs/*", "db/*", "services/*", "eval"]
@@ -58,7 +59,7 @@ url = "https://download.pytorch.org/whl/cpu"
 explicit = true
 
 # ---------------------------------------------------------------- tasks (D9)
-# `uv run poe check` runs exactly what CI runs.
+# `uv run poe check` runs the Python part of CI (the web job and the compose smoke are separate).
 [tool.poe.tasks]
 proto = { cmd = "python scripts/proto.py", help = "regenerate libs/contracts code from proto/embedding.proto" }
 proto-check = { cmd = "python scripts/proto.py --check", help = "committed gRPC code matches proto/embedding.proto (D5)" }
@@ -211,7 +212,16 @@ forbidden_modules = ["wse_crawler.data_access.postgres", "wse_crawler.integratio
 name = "crawler: domain is infrastructure-free"
 type = "forbidden"
 source_modules = ["wse_crawler.domain"]
-forbidden_modules = ["psycopg", "psycopg_pool", "elasticsearch", "fastapi", "grpc", "httpx", "selectolax", "protego", "wse_common"]
+forbidden_modules = [
+    "psycopg", "psycopg_pool", "elasticsearch", "elastic_transport", "aiohttp", "fastapi", "pydantic", "grpc", "httpx",
+    "selectolax", "protego", "wse_common",
+]
+
+[[tool.importlinter.contracts]]
+name = "Migrations reference no application (architecture.md 4a)"
+type = "forbidden"
+source_modules = ["wse_pages_migrations"]
+forbidden_modules = ["wse_crawler", "wse_indexer", "wse_search_api", "wse_embedding_service", "wse_eval"]
 
 [[tool.importlinter.contracts]]
 name = "Applications are independent: crawler does not use the migrations project"
@@ -239,7 +249,10 @@ forbidden_modules = [
 name = "indexer: domain is infrastructure-free"
 type = "forbidden"
 source_modules = ["wse_indexer.domain"]
-forbidden_modules = ["psycopg", "psycopg_pool", "elasticsearch", "fastapi", "grpc", "httpx", "selectolax", "wse_common"]
+forbidden_modules = [
+    "psycopg", "psycopg_pool", "elasticsearch", "elastic_transport", "aiohttp", "fastapi", "pydantic", "grpc", "httpx",
+    "selectolax", "wse_common",
+]
 
 [[tool.importlinter.contracts]]
 name = "Applications are independent: indexer uses neither the migrations project nor the crawler"

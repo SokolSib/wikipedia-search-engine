@@ -34,6 +34,7 @@ class IndexReport:
     embedding_s: float = 0.0  # time spent waiting for vectors
     title_mismatches: int = 0  # h1 differs from pages.title: the crawler and indexer parsers drifted apart
     deleted_versions: list[str] = field(default_factory=list)
+    switch_sent: bool = False  # the _aliases request went out: interrupted from here on, its outcome is unknown
     switched: bool = False
     duration_s: float = 0.0
 

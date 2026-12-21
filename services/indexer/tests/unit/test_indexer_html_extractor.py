@@ -35,6 +35,15 @@ def test_title_of_the_2026_markup_and_of_an_italic_title() -> None:
     assert extract(page("<p>x</p>", italic), RULES).title == "Recode"
 
 
+def test_title_text_nodes_are_glued_like_the_crawler_does() -> None:
+    # A separator between nodes gave "X -Men" and a false title mismatch with pages.title ("X-Men").
+    x_men = '<h1 id="firstHeading"><i>X</i>-Men</h1>'
+    spaced = '<h1 id="firstHeading">\n  <span>Apache</span>\n <span>Lucene</span>\n</h1>'
+
+    assert extract(page("<p>x</p>", x_men), RULES).title == "X-Men"
+    assert extract(page("<p>x</p>", spaced), RULES).title == "Apache Lucene"
+
+
 def test_no_h1_gives_no_title() -> None:
     assert extract(page("<p>x</p>", h1=""), RULES).title is None
 

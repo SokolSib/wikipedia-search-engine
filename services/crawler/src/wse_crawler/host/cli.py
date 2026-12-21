@@ -43,17 +43,23 @@ def main(argv: Sequence[str] | None = None) -> int:
     configure_logging(settings.logging)
     log_snapshot(_log, loaded)
 
+    # ``except*``: a worker's error leaves the crawler's TaskGroup wrapped in an ExceptionGroup, a plain
+    # ``except CrawlError`` would never match it. ``except*`` matches both the bare and the grouped error.
+    # ``return`` is not allowed inside ``except*``, hence the exit code variable.
+    exit_code: int | None = None
     try:
         report = run(crawl(settings, args.seed or settings.crawl.seed_url))
-    except CrawlError as exc:
-        _log.error("crawl failed: %s", exc)
-        return 1
-    except psycopg.OperationalError:
-        _log.exception("cannot reach PostgreSQL")
-        return 1
-    except KeyboardInterrupt, asyncio.CancelledError:
+    except* CrawlError as failed:
+        _log.error("crawl failed: %s", "; ".join(str(exc) for exc in failed.exceptions))
+        exit_code = 1
+    except* psycopg.OperationalError as failed:
+        _log.error("cannot reach PostgreSQL", exc_info=failed.exceptions[0])
+        exit_code = 1
+    except* KeyboardInterrupt, asyncio.CancelledError:
         _log.warning("interrupted: stored pages are kept, run again to resume")
-        return EXIT_INTERRUPTED
+        exit_code = EXIT_INTERRUPTED  # wins over an error raised at the same time: the run was stopped on purpose
+    if exit_code is not None:
+        return exit_code
     print(json.dumps(report.summary(), ensure_ascii=False, indent=2))
     return 0
 

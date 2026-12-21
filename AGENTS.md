@@ -63,7 +63,8 @@ uv run python -m wse_eval run --repeat 5 [--endpoint semantic]   # метрик�
 
 ## Соглашения
 
-- Код, комментарии, коммиты — по-английски (Conventional Commits); README и `docs/` — по-русски.
+- Код (имена, тексты логов и ошибок) и коммиты — по-английски (Conventional Commits); комментарии, docstring'и,
+  README и `docs/` — по-русски (решение владельца 2026-12-21, D51: проверяющему так проще).
 - Тест — в папке `unit/`, `integration/` или `e2e/` (маркер ставится по папке; вне их — ошибка сбора).
   Хелперы тестов сервиса — обычные модули в `services/<name>/tests/` (в `pythonpath` и `mypy_path`), не `conftest.py`;
   общие (фейковый gRPC embedding-сервер) — `libs/contracts/tests/embedding_server_fakes.py`.

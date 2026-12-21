@@ -33,6 +33,26 @@ def test_invalid_values_stop_the_start(key: str, value: str) -> None:
         settings({f"EMBEDDING_SERVICE__{key}": value})
 
 
+@pytest.mark.parametrize(
+    ("chars", "mb", "fits"),
+    [
+        ("20000", "1", True),
+        ("262140", "1", True),
+        ("262144", "1", False),
+        ("1000000", "4", True),
+        ("1000000", "3", False),
+    ],
+)
+def test_an_accepted_text_always_fits_a_grpc_message(chars: str, mb: str, fits: bool) -> None:
+    # 4 UTF-8 bytes per character at worst + the request framing must fit grpc_max_message_mb.
+    env = {"EMBEDDING_SERVICE__SERVER__MAX_TEXT_CHARS": chars, "EMBEDDING_SERVICE__SERVER__GRPC_MAX_MESSAGE_MB": mb}
+    if fits:
+        assert settings(env).server.max_text_chars == int(chars)
+    else:
+        with pytest.raises(ConfigError, match="grpc_max_message_mb"):
+            settings(env)
+
+
 def test_config_error_exits_2(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("EMBEDDING_SERVICE__MODEL__EXPECTED_DIMS", "zero")
 

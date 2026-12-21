@@ -40,6 +40,7 @@ export function topListQuery(mode: SearchMode, q: string) {
 }
 
 export interface PageResult extends ListResult {
+  /** The page these hits belong to: while the next BM25 page loads, the previous one is shown (keepPreviousData). */
   page: number;
   pages: number;
 }
@@ -56,9 +57,9 @@ export function useSearchPage(mode: SearchMode, q: string, requestedPage: number
   const page = serverPaged ? Math.min(requestedPage, lastServerPage(size)) : requestedPage;
   const bm25 = useQuery({
     queryKey: ['page', 'bm25', q, page, size] as const,
-    queryFn: async ({ signal }): Promise<ListResult> => {
+    queryFn: async ({ signal }): Promise<ListResult & { page: number }> => {
       const { body, ms } = await timed(() => api.search(q, offsetOf(page, size), size, options(signal)));
-      return { hits: body.hits, total: body.total, ms };
+      return { hits: body.hits, total: body.total, ms, page };
     },
     enabled: serverPaged && q.length > 0,
     placeholderData: keepPreviousData,
@@ -73,7 +74,8 @@ export function useSearchPage(mode: SearchMode, q: string, requestedPage: number
     hits: serverPaged ? source.data.hits : slicePage(source.data.hits, page, size),
     total: source.data.total,
     ms: source.data.ms,
-    page: requestedPage,
+    // kNN/RRF cut the current page from the list, so the hits are always of `page`; BM25 may still show the old one.
+    page: serverPaged && bm25.data ? bm25.data.page : page,
     // BM25 cannot go past search-api's window (from + size <= paging.max_window): those pages are not offered.
     pages: serverPaged
       ? Math.min(pageCount(source.data.total, size), lastServerPage(size))

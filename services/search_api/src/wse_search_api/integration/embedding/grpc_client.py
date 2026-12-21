@@ -3,8 +3,10 @@ errors translated into search-api domain errors, so ``business`` never sees gRPC
 
 One channel per process, created in ``host``. Every call has the deadline ``embedding.timeout_ms`` (lesson 5: the
 whole search, embedding included, fits in ~200-300 ms); no retries between services (architecture.md §4).
-The size of the returned vector is checked against the index (384): another model behind the service would make kNN
-fail in Elasticsearch with a 400 — it is reported as a broken contract (502) instead.
+The size of the returned vector is checked against ``EMBEDDING_DIMS`` of the contract (384): another model behind the
+service would make kNN fail in Elasticsearch with a 400 — it is reported as a broken contract (502) instead. ``/ready``
+compares the same number with ``dims`` of the index mapping (``EsSearchIndex.readiness``), so an index built with other
+dims is caught by the probe, not by every ``/semantic`` call.
 """
 
 from __future__ import annotations
@@ -24,7 +26,7 @@ from wse_search_api.domain.errors import EmbeddingBackendError, EmbeddingTimeout
 _log = logging.getLogger(__name__)
 
 
-class GrpcQueryEmbedder:
+class GrpcEmbeddingClient:
     def __init__(self, client: EmbeddingServiceClient, *, dims: int, ready_timeout_s: float) -> None:
         self._client = client
         self._dims = dims

@@ -84,7 +84,10 @@ async def test_rerun_downloads_nothing_and_adds_no_rows(settings: CrawlerSetting
     assert {(p.url, p.depth) for p in report.restored} == {(p.url, p.depth) for p in first.saved}
 
 
-async def test_interrupted_crawl_is_resumed_up_to_the_limit(settings: CrawlerSettings) -> None:
+async def test_run_after_a_smaller_run_resumes_up_to_the_limit(settings: CrawlerSettings) -> None:
+    """A run with ``max_pages = 5``, then one with the full limit: stored pages are not requested again, their links
+    come from PostgreSQL, and the second run tops the table up to the limit. The same path an interrupted run takes
+    (each page is committed on its own), without the interruption itself."""
     wiki = site()
     small = settings.model_copy(update={"crawl": settings.crawl.model_copy(update={"max_pages": 5})})
     await run(small, wiki)

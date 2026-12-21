@@ -110,12 +110,12 @@ test('semantic search down: a clear message, keyword search still works', async 
 test('the dark theme survives a reload', async ({ page }) => {
   await fakeApi(page);
   await page.goto('/');
-  await page.getByRole('radio', { name: 'Тёмная' }).click();
+  await page.getByRole('button', { name: 'Тёмная' }).click();
   // The bundle is blocked: only the inline script of index.html can set the theme before the first paint.
   await page.route('**/assets/*.js', (route) => route.abort());
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await page.unroute('**/assets/*.js');
   await page.reload();
-  await expect(page.getByRole('radio', { name: 'Тёмная' })).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByRole('button', { name: 'Тёмная' })).toHaveAttribute('aria-pressed', 'true');
 });

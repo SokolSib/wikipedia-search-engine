@@ -1,12 +1,14 @@
-"""``EsSearchIndex`` error mapping without Elasticsearch: a stub client raises what the real one raises."""
+"""``EsSearchIndex`` error mapping and readiness without Elasticsearch: a stub client raises what the real one raises."""
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 from elastic_transport import ApiResponseMeta, HttpHeaders, NodeConfig
 from elasticsearch import ApiError, ConnectionError, ConnectionTimeout, NotFoundError
+from wse_contracts.index_schema import SCHEMA_VERSION
 from wse_search_api.domain.errors import (
     IndexUnavailableError,
     SearchBackendError,
@@ -38,11 +40,16 @@ def _response(**overrides: Any) -> dict[str, Any]:
 
 
 class _StubClient:
+    """``search`` and ``indices.get_mapping`` (``outcome`` is the response body or the exception to raise)."""
+
     def __init__(self, outcome: dict[str, Any] | Exception) -> None:
         self._outcome = outcome
         self.calls: list[dict[str, Any]] = []
+        self.options_calls: list[dict[str, Any]] = []
+        self.indices = SimpleNamespace(get_mapping=self._get_mapping)
 
-    def options(self, **_: Any) -> _StubClient:
+    def options(self, **kwargs: Any) -> _StubClient:
+        self.options_calls.append(kwargs)
         return self
 
     async def search(self, **kwargs: Any) -> dict[str, Any]:
@@ -51,10 +58,21 @@ class _StubClient:
             raise self._outcome
         return self._outcome
 
+    async def _get_mapping(self, **kwargs: Any) -> SimpleNamespace:
+        self.calls.append(kwargs)
+        if isinstance(self._outcome, Exception):
+            raise self._outcome
+        return SimpleNamespace(body=self._outcome)  # ObjectApiResponse.body
+
 
 def _index(outcome: dict[str, Any] | Exception) -> tuple[EsSearchIndex, _StubClient]:
     client = _StubClient(outcome)
-    return EsSearchIndex(client, alias="wiki_pages", request_timeout_s=1.0), client  # type: ignore[arg-type]
+    index = EsSearchIndex(client, alias="wiki_pages", request_timeout_s=1.0, embedding_dims=384)  # type: ignore[arg-type]
+    return index, client
+
+
+def _mapping(*, version: int = SCHEMA_VERSION, dims: int = 384) -> dict[str, Any]:
+    return {"mappings": {"_meta": {"schema_version": version}, "properties": {"embedding": {"dims": dims}}}}
 
 
 async def test_search_maps_body_to_client_arguments() -> None:
@@ -124,3 +142,45 @@ async def test_suggest_maps_errors_like_search(raised: Exception, expected: type
     index, _ = _index(raised)
     with pytest.raises(expected):
         await index.suggest({"query": {"match_all": {}}})
+
+
+async def test_ready_index_uses_the_search_timeout() -> None:
+    index, client = _index({"wiki_pages_v3": _mapping()})
+
+    readiness = await index.readiness()
+
+    assert readiness.checks == {"elasticsearch": "ok", "index": "ok"}
+    assert client.calls == [{"index": "wiki_pages"}]
+    assert client.options_calls == [{"request_timeout": 1.0}]  # not the client default of 10 s
+
+
+async def test_index_built_with_other_dims_is_not_ready() -> None:
+    index, _ = _index({"wiki_pages_v3": _mapping(dims=768)})
+
+    readiness = await index.readiness()
+
+    assert not readiness.ready
+    assert readiness.checks["index"] == "index embedding dims 768 in wiki_pages_v3, query vectors 384"
+
+
+async def test_wrong_schema_version_is_named_first() -> None:
+    index, _ = _index({"wiki_pages_v1": _mapping(version=1, dims=768)})
+
+    assert (await index.readiness()).checks["index"] == f"schema_version != {SCHEMA_VERSION} in wiki_pages_v1"
+
+
+@pytest.mark.parametrize(
+    ("raised", "checks"),
+    [
+        (
+            NotFoundError("index_not_found_exception", _meta(404), {}),
+            {"elasticsearch": "ok", "index": "alias 'wiki_pages' does not exist (run the indexer)"},
+        ),
+        (ApiError("security_exception", _meta(403), {}), {"elasticsearch": "error (403)", "index": "unknown"}),
+        (ConnectionError("connection refused"), {"elasticsearch": "unreachable", "index": "unknown"}),
+    ],
+)
+async def test_readiness_names_what_failed(raised: Exception, checks: dict[str, str]) -> None:
+    index, _ = _index(raised)
+
+    assert (await index.readiness()).checks == checks

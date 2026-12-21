@@ -1,3 +1,4 @@
+// Light / dark / system: toggle buttons (aria-pressed) in a labelled group, like the mode tabs; Tab moves between them.
 import { IconDeviceDesktop, IconMoon, IconSun } from '@tabler/icons-react';
 import { useTheme, type Theme } from '../hooks/useTheme';
 import { strings } from '../strings';
@@ -12,13 +13,12 @@ const OPTIONS: { theme: Theme; Icon: typeof IconSun }[] = [
 export function ThemeSwitch() {
   const [theme, setTheme] = useTheme();
   return (
-    <div className={styles.switch} role="radiogroup" aria-label={strings.theme.label}>
+    <div className={styles.switch} role="group" aria-label={strings.theme.label}>
       {OPTIONS.map(({ theme: option, Icon }) => (
         <button
           key={option}
           type="button"
-          role="radio"
-          aria-checked={theme === option}
+          aria-pressed={theme === option}
           title={strings.theme[option]}
           aria-label={strings.theme[option]}
           className={styles.option}

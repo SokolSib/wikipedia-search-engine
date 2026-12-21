@@ -3,7 +3,8 @@
     {"knn": {"field": "embedding", "query_vector": [...], "k": 10, "num_candidates": 100}}
 
 ``size`` = ``k`` (the top-level ``knn`` returns ``k`` hits; ``size`` would otherwise default to 10). Hits come sorted by
-``_score``, which for ``cosine`` is ``(1 + cos) / 2`` (Elasticsearch dense_vector docs).
+``_score``, which for ``cosine`` is ``(1 + cos) / 2`` (Elasticsearch dense_vector docs). Equal scores have no defined
+order here (a ``sort`` would replace the kNN ranking): the services re-sort the ``k`` hits (``ranked_hits``).
 """
 
 from __future__ import annotations

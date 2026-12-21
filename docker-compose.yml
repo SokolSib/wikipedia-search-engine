@@ -1,6 +1,10 @@
-# Whole stack in containers: infrastructure, one-shot migrations, crawler and indexer, embedding-service, search-api;
-# services are added by their stages.
+# Whole stack in containers: postgres and elasticsearch, one-shot migrations, crawler and indexer, embedding-service,
+# search-api and web (the React UI behind nginx, http://localhost:8080; /api goes to search-api).
 # Usage: cp .env.example .env (set PG_PASSWORD) && docker compose up -d
+# The first `up` also runs crawler and then indexer once (~1-2 min): until the indexer exits search answers 503
+# index_unavailable. Wait for it with `docker compose wait indexer` (exit code 0 = index built) or follow
+# `docker compose logs -f indexer`.
+# Ports are published on 127.0.0.1 only: Elasticsearch runs without security (local single node, docs/decisions.md).
 # Configuration: config/*.yaml baked into images; differences (hosts) come from env <SERVICE>__<SECTION>__<KEY>.
 
 name: wikipedia-search-engine
@@ -12,7 +16,7 @@ services:
       POSTGRES_DB: wiki
       POSTGRES_USER: wiki
       POSTGRES_PASSWORD: ${PG_PASSWORD:?set PG_PASSWORD in .env}
-    ports: ["5432:5432"]
+    ports: ["127.0.0.1:5432:5432"]
     volumes: ["pgdata:/var/lib/postgresql"]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U wiki -d wiki"]
@@ -27,7 +31,7 @@ services:
       xpack.security.enabled: "false"   # local single node only, same as the portable stack (README)
       xpack.ml.enabled: "false"
       ES_JAVA_OPTS: -Xms1g -Xmx1g
-    ports: ["9200:9200"]
+    ports: ["127.0.0.1:9200:9200"]
     volumes: ["esdata:/usr/share/elasticsearch/data"]
     healthcheck:
       test: ["CMD-SHELL", "curl -fs 'http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=5s' || exit 1"]
@@ -86,7 +90,7 @@ services:
       context: .
       dockerfile: services/embedding_service/Dockerfile
     image: wse/embedding-service:local
-    ports: ["50051:50051"]
+    ports: ["127.0.0.1:50051:50051"]
     restart: unless-stopped          # long-lived; healthcheck grpc.health.v1 from the Dockerfile (SERVING after warmup)
     stop_grace_period: 15s           # > server.graceful_shutdown_s (10), before SIGKILL
 
@@ -98,7 +102,7 @@ services:
     environment:
       SEARCH_API__ELASTICSEARCH__URL: http://elasticsearch:9200
       SEARCH_API__EMBEDDING__ADDRESS: embedding-service:50051   # /semantic, /hybrid: query vector over gRPC
-    ports: ["8000:8000"]
+    ports: ["127.0.0.1:8000:8000"]
     depends_on:
       elasticsearch:
         condition: service_healthy   # not the indexer: until the alias exists /ready = 503, /search = 503 index_unavailable
@@ -112,7 +116,7 @@ services:
       context: .
       dockerfile: web/Dockerfile     # context limited by web/Dockerfile.dockerignore
     image: wse/web:local
-    ports: ["8080:8080"]
+    ports: ["127.0.0.1:8080:8080"]
     depends_on:
       search-api:
         condition: service_started   # start order only: nginx resolves search-api per request; the UI shows when the API is down

@@ -28,7 +28,7 @@ from wse_search_api.domain.query import Bm25Params, HybridParams, KnnParams
 from wse_search_api.domain.suggestion import SuggestParams
 from wse_search_api.host.settings import SearchApiSettings
 from wse_search_api.integration.elasticsearch.search_index import EsSearchIndex
-from wse_search_api.integration.embedding.grpc_client import GrpcQueryEmbedder
+from wse_search_api.integration.embedding.grpc_client import GrpcEmbeddingClient
 
 _log = logging.getLogger(__name__)
 
@@ -115,13 +115,16 @@ async def build_services(settings: SearchApiSettings) -> AsyncIterator[Services]
         )
         stack.push_async_callback(client.close)
         index = EsSearchIndex(
-            client, alias=settings.index.alias, request_timeout_s=settings.search.request_timeout_ms / 1000
+            client,
+            alias=settings.index.alias,
+            request_timeout_s=settings.search.request_timeout_ms / 1000,
+            embedding_dims=EMBEDDING_DIMS,  # /ready compares it with the dims of the index mapping
         )
         version = await index.ping()  # warmup: raises SearchUnavailableError, the start fails
         embedding = settings.embedding
         channel = open_channel(embedding.address, max_message_mb=embedding.max_message_mb)
         stack.push_async_callback(channel.close)
-        embedder = GrpcQueryEmbedder(
+        embedder = GrpcEmbeddingClient(
             EmbeddingServiceClient(channel, address=embedding.address, timeout_s=embedding.timeout_ms / 1000),
             dims=EMBEDDING_DIMS,
             ready_timeout_s=embedding.ready_timeout_ms / 1000,
