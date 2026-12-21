@@ -1,4 +1,4 @@
-# Whole stack in containers. go 0: infrastructure + migrations; services are added by their stages.
+# Whole stack in containers: infrastructure, one-shot migrations and crawler; services are added by their stages.
 # Usage: cp .env.example .env (set PG_PASSWORD) && docker compose up -d
 # Configuration: config/*.yaml baked into images; differences (hosts) come from env <SERVICE>__<SECTION>__<KEY>.
 
@@ -47,6 +47,19 @@ services:
         condition: service_healthy
     restart: "no"
     # Services depend on it with `condition: service_completed_successfully`.
+
+  crawler:
+    build:
+      context: .
+      dockerfile: services/crawler/Dockerfile
+    image: wse/crawler:local
+    environment:
+      CRAWLER__POSTGRES__HOST: postgres
+      PG_PASSWORD: ${PG_PASSWORD:?set PG_PASSWORD in .env}
+    depends_on:
+      migrations:
+        condition: service_completed_successfully
+    restart: "no"   # one-shot: crawls up to crawl.max_pages and exits; a rerun downloads only what is missing
 
 volumes:
   pgdata:

@@ -17,7 +17,8 @@ import-linter · Docker / docker-compose · GitHub Actions. Версии — `uv
 | `libs/common` (`wse_common`) | JSON-логи, `DbExecutor` / `UnitOfWork`, `SqlScriptReader`, `aio.run` | go 0 |
 | `libs/contracts` (`wse_contracts`) | общие контракты: схема индекса, gRPC-код | go 0 (пусто), go 2/4 |
 | `db/wse_pages_migrations` | миграции БД страниц: `up / status / verify`, отдельное приложение | go 0 |
-| `services/<name>` (`wse_<name>`) | приложения: crawler, indexer, search_api, embedding_service | go 1–5 |
+| `services/crawler` (`wse_crawler`) | обход Википедии в `pages`: BFS, лимиты, дедуп по canonical, возобновление; без слоя `api` (one-shot CLI) | go 1 |
+| `services/<name>` (`wse_<name>`) | приложения: indexer, search_api, embedding_service | go 2–5 |
 | `web/` | React UI | go 6 |
 | `config/` | YAML всех сервисов (одна среда) | go 0 |
 | `docs/tuning.md` · `docs/decisions.md` | реестр параметров · ADR | go 0 |
@@ -48,12 +49,14 @@ uv run poe unit                           # без инфраструктуры
 uv run poe integration                    # нужен PostgreSQL (+ Elasticsearch) и PG_PASSWORD
 uv run python -m wse_settings show --service migrations
 uv run python -m wse_pages_migrations up | status | verify
+uv run python -m wse_crawler [--seed URL]
 ```
 
 ## Соглашения
 
 - Код, комментарии, коммиты — по-английски (Conventional Commits); README и `docs/` — по-русски.
 - Тест — в папке `unit/`, `integration/` или `e2e/` (маркер ставится по папке; вне их — ошибка сбора).
+  Хелперы тестов сервиса — обычные модули в `services/<name>/tests/` (в `pythonpath` и `mypy_path`), не `conftest.py`.
 - Конфигурация: значения — в `config/`, отличия сред (хосты, пароли) — env; секретов в репозитории нет.
 - Всё влияющее на качество, скорость или нагрузку — параметр в `config/` + строка в `docs/tuning.md`.
 - Миграции: `Mg<yyyyMMddHHmmss>_<Action>_<Object>`, плоско в `versions/`, применённые не правят, версия новой —

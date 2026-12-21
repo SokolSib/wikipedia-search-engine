@@ -1,0 +1,29 @@
+[project]
+name = "wse-crawler"
+version = "0.1.0"
+description = "Crawler: BFS over Wikipedia articles from a seed, pages stored in PostgreSQL (course HW Web Crawler)"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.14,<3.15"
+dependencies = [
+    "wse-settings",
+    "wse-common",
+    "httpx>=0.28.1,<0.29",
+    "selectolax>=1.0.2,<2",
+    "protego>=0.7,<0.8",
+    "psycopg[binary]>=3.3,<4",
+]
+
+[project.scripts]
+wse-crawler = "wse_crawler.host.cli:main"
+
+[project.entry-points."wse.settings"]
+crawler = "wse_crawler.host.settings:CrawlerSettings"
+
+[tool.uv.sources]
+wse-settings = { workspace = true }
+wse-common = { workspace = true }
+
+[build-system]
+requires = ["uv_build>=0.14.0,<0.15"]
+build-backend = "uv_build"
