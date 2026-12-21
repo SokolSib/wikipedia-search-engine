@@ -94,3 +94,33 @@ async def test_failed_shards_are_not_served() -> None:
     index, _ = _index(_response(_shards={"total": 2, "successful": 1, "skipped": 0, "failed": 1}))
     with pytest.raises(SearchBackendError):
         await index.search({"query": {"match_all": {}}})
+
+
+async def test_suggest_reads_articles_and_the_first_option_of_each_fixed_word() -> None:
+    suggest = {
+        "did_you_mean": [
+            {"text": "how", "offset": 0, "length": 3, "options": []},
+            {"text": "elasticsearh", "offset": 4, "length": 12, "options": [{"text": "elasticsearch", "score": 0.9}]},
+        ]
+    }
+    index, _ = _index(_response(suggest=suggest))
+
+    page = await index.suggest({"query": {"match_all": {}}})
+
+    assert [(a.title, a.url) for a in page.articles] == [("T", "u")]
+    assert [(c.offset, c.length, c.text) for c in page.corrections] == [(4, 12, "elasticsearch")]
+    assert page.took_ms == 3
+
+
+@pytest.mark.parametrize(
+    ("raised", "expected"),
+    [
+        (NotFoundError("index_not_found_exception", _meta(404), {}), IndexUnavailableError),
+        (ConnectionError("connection refused"), SearchUnavailableError),
+        (ApiError("internal", _meta(500), {}), SearchBackendError),
+    ],
+)
+async def test_suggest_maps_errors_like_search(raised: Exception, expected: type[SearchError]) -> None:
+    index, _ = _index(raised)
+    with pytest.raises(expected):
+        await index.suggest({"query": {"match_all": {}}})

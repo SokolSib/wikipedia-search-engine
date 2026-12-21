@@ -7,11 +7,16 @@ from collections.abc import Mapping, Sequence
 from typing import Any, Protocol
 
 from wse_search_api.domain.result import Readiness, SearchPage
+from wse_search_api.domain.suggestion import SuggestPage
 
 
 class SearchIndex(Protocol):
     async def search(self, body: Mapping[str, Any]) -> SearchPage:
         """Runs a ``_search`` body against the alias. Raises ``SearchError`` subclasses (never client exceptions)."""
+        ...
+
+    async def suggest(self, body: Mapping[str, Any]) -> SuggestPage:
+        """Runs a ``_search`` body with a ``suggest`` section; the same errors as ``search``."""
         ...
 
     async def readiness(self) -> Readiness:

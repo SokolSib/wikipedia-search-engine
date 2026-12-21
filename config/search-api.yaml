@@ -54,5 +54,12 @@ hybrid:                        # GET /hybrid: BM25 + kNN fused by RRF in search-
   bm25_weight: 1.0             # weighted RRF; 0 turns a branch off
   knn_weight: 1.0
 
+suggest:                       # GET /suggest: search-box suggestions of the web UI (go 6, D-go6-15 A); no embedding-service
+  default_size: 5              # articles when the request has no size
+  max_size: 10                 # size beyond it -> 422
+  min_chars: 2                 # shorter q -> empty answer without Elasticsearch
+  correction_field: body       # title | body: where "did you mean" takes its words from (body = richer vocabulary)
+  max_edits: 2                 # 1 | 2: letters a fix may change (Elasticsearch term suggester)
+
 debug:
   allow_param_overrides: false # true: BM25 / kNN / RRF parameters and explain=true accepted in the request (eval, debugging only)

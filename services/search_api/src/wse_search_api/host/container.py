@@ -23,7 +23,9 @@ from wse_search_api.business.health.readiness_service import WikiReadinessServic
 from wse_search_api.business.hybrid.hybrid_service import HybridDefaults, WikiHybridService
 from wse_search_api.business.search.search_service import SearchLimits, WikiSearchService
 from wse_search_api.business.semantic.semantic_service import RankedLimits, WikiSemanticService
+from wse_search_api.business.suggest.suggest_service import SuggestLimits, WikiSuggestService
 from wse_search_api.domain.query import Bm25Params, HybridParams, KnnParams
+from wse_search_api.domain.suggestion import SuggestParams
 from wse_search_api.host.settings import SearchApiSettings
 from wse_search_api.integration.elasticsearch.search_index import EsSearchIndex
 from wse_search_api.integration.embedding.grpc_client import GrpcQueryEmbedder
@@ -86,6 +88,22 @@ def ranked_limits(settings: SearchApiSettings) -> RankedLimits:
     )
 
 
+def suggest_limits(settings: SearchApiSettings) -> SuggestLimits:
+    suggest = settings.suggest
+    return SuggestLimits(
+        max_query_chars=settings.query.max_len,
+        max_query_terms=settings.query.max_terms,
+        min_chars=suggest.min_chars,
+        default_size=suggest.default_size,
+        max_size=suggest.max_size,
+        timeout_ms=settings.search.timeout_ms,
+    )
+
+
+def suggest_params(settings: SearchApiSettings) -> SuggestParams:
+    return SuggestParams(correction_field=settings.suggest.correction_field, max_edits=settings.suggest.max_edits)
+
+
 @asynccontextmanager
 async def build_services(settings: SearchApiSettings) -> AsyncIterator[Services]:
     async with AsyncExitStack() as stack:
@@ -123,6 +141,7 @@ async def build_services(settings: SearchApiSettings) -> AsyncIterator[Services]
                 defaults=HybridDefaults(bm25=bm25, knn=knn, hybrid=hybrid_defaults(settings)),
                 allow_param_overrides=allow,
             ),
+            suggest=WikiSuggestService(index, limits=suggest_limits(settings), params=suggest_params(settings)),
             readiness=WikiReadinessService(index, embedder),
         )
         readiness = await services.readiness.readiness()
