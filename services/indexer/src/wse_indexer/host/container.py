@@ -13,9 +13,9 @@ from collections.abc import AsyncIterator
 from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass
 
-import grpc
 from elasticsearch import AsyncElasticsearch
 from wse_common.db import DbExecutor
+from wse_contracts.embedding.client import open_channel
 from wse_contracts.index_schema import IndexOptions
 
 from wse_indexer.business.index.embedding_text import EmbeddingTextRules
@@ -29,7 +29,6 @@ from wse_indexer.integration.embedding.grpc_client import GrpcEmbeddingClient
 
 APPLICATION_NAME = "wse-indexer"
 DIMENSION_PROBE = "dimension probe"
-_MB = 1024 * 1024
 _log = logging.getLogger(__name__)
 
 
@@ -114,18 +113,7 @@ async def build_container(settings: IndexerSettings) -> AsyncIterator[Container]
 
 async def _embedding_client(settings: IndexerSettings, stack: AsyncExitStack) -> GrpcEmbeddingClient:
     embedding = settings.embedding
-    limit = embedding.max_message_mb * _MB
-    channel = grpc.aio.insecure_channel(
-        embedding.address,
-        options=[
-            ("grpc.max_receive_message_length", limit),
-            ("grpc.max_send_message_length", limit),
-            # While the service loads its model, reconnects back off (default 1 s x1.6 up to 120 s) and wait_ready
-            # could miss a service that is already up: retry at least every 5 s.
-            ("grpc.initial_reconnect_backoff_ms", 1000),
-            ("grpc.max_reconnect_backoff_ms", 5000),
-        ],
-    )
+    channel = open_channel(embedding.address, max_message_mb=embedding.max_message_mb)
     stack.push_async_callback(channel.close)
     client = GrpcEmbeddingClient(channel, address=embedding.address, timeout_s=embedding.timeout_s)
     await client.wait_ready(embedding.ready_timeout_s)  # warmup: embedding-service (compose starts it in parallel)

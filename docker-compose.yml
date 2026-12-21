@@ -97,10 +97,13 @@ services:
     image: wse/search-api:local
     environment:
       SEARCH_API__ELASTICSEARCH__URL: http://elasticsearch:9200
+      SEARCH_API__EMBEDDING__ADDRESS: embedding-service:50051   # /semantic, /hybrid: query vector over gRPC
     ports: ["8000:8000"]
     depends_on:
       elasticsearch:
         condition: service_healthy   # not the indexer: until the alias exists /ready = 503, /search = 503 index_unavailable
+      embedding-service:
+        condition: service_started   # not healthy: /search must work even if the model never loads (D44); /ready shows it
     restart: unless-stopped          # long-lived; healthcheck GET /health from the Dockerfile
     stop_grace_period: 15s           # > server.graceful_shutdown_s (10) + closing the ES client, before SIGKILL
 

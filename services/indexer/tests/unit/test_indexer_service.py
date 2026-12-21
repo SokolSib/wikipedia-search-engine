@@ -7,7 +7,8 @@ from dataclasses import replace
 from typing import Any
 
 import pytest
-from fakes import FakeEmbedder, FakeIndex, FakePages, FakeUow, fake_vector
+from embedding_server_fakes import fake_vector
+from fakes import FakeEmbedder, FakeIndex, FakePages, FakeUow
 from wse_contracts.index_schema import IndexOptions
 from wse_indexer.business.index.embedding_text import EmbeddingTextRules, TextSource
 from wse_indexer.business.index.html_extractor import ExtractionRules

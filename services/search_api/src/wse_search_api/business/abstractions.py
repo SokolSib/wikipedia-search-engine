@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Protocol
 
 from wse_search_api.domain.query import Bm25Params
-from wse_search_api.domain.result import Readiness, SearchResult
+from wse_search_api.domain.result import RankedResult, Readiness, SearchResult
 
 
 class SearchService(Protocol):
@@ -21,7 +21,22 @@ class SearchService(Protocol):
         """BM25 search. ``size`` None = the configured default; ``overrides``/``explain`` need debug mode."""
         ...
 
-    async def readiness(self) -> Readiness: ...
-
     @property
     def defaults(self) -> Bm25Params: ...
+
+
+class SemanticSearchService(Protocol):
+    async def semantic(self, text: str, *, k: int | None, overrides: dict[str, object] | None = None) -> RankedResult:
+        """kNN over the query vector. ``k`` None = ``knn.default_k``; ``overrides`` (``num_candidates``,
+        ``similarity``) need debug mode."""
+        ...
+
+
+class HybridSearchService(Protocol):
+    async def hybrid(self, text: str, *, k: int | None, overrides: dict[str, object] | None = None) -> RankedResult:
+        """BM25 + kNN fused by RRF. ``overrides`` (BM25, kNN and RRF knobs) need debug mode."""
+        ...
+
+
+class ReadinessService(Protocol):
+    async def readiness(self) -> Readiness: ...

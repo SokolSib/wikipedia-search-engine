@@ -1,6 +1,7 @@
 # eval — оценка качества поиска
 
-Золотой набор запросов `queries.yaml` и скрипт `wse_eval`, который гоняет набор через HTTP API search-api и считает
+Золотой набор запросов `queries.yaml` и скрипт `wse_eval`, который гоняет набор через HTTP API search-api (`/search`,
+`/semantic` или `/hybrid` — `--endpoint`) и считает
 **nDCG@10, MRR@10, Recall@10, Precision@10** (смотрим вместе, не по одной) и задержку **P50 / P99** на стороне клиента.
 Результаты подбора параметров — журнал в [`docs/tuning.md`](../docs/tuning.md).
 
@@ -14,8 +15,13 @@ uv run python -m wse_eval run --api http://127.0.0.1:8000 --label default --repe
 # baseline = запрос ДЗ без minimum_should_match (пустое значение выключает его)
 uv run python -m wse_eval run --label baseline --param minimum_should_match= --repeat 5 --per-query
 uv run python -m wse_eval run --param tie_breaker=0.3 --param fuzziness=AUTO
+# kNN и гибрид (нужен embedding-service); k = 10 берётся из --k
+uv run python -m wse_eval run --label semantic --endpoint semantic --repeat 5 --per-query
+uv run python -m wse_eval run --label hybrid-c10 --endpoint hybrid --param rank_constant=10 --repeat 5
 # кандидаты для разметки; пустой --param-set "" PowerShell 5.1 выбрасывает — конфигурацию задавать явно
 uv run python -m wse_eval pool --depth 20 --param-set "minimum_should_match=" --param-set "fuzziness=AUTO"
+# конфигурация пула может назвать свой endpoint
+uv run python -m wse_eval pool --depth 20 --param-set "endpoint=semantic" --param-set "endpoint=hybrid"
 ```
 
 `--repeat N` — каждый запрос N раз: выдача всех повторов обязана совпасть (колонка `stable`), задержка — по всем
@@ -46,15 +52,18 @@ uv run python -m wse_eval pool --depth 20 --param-set "minimum_should_match=" --
   не входила: в её топ-10 неразмеченные статьи вне пула есть только у q18 (AWS, FOSS, SaaS) и q25 (ENIAC programmers) —
   все по правилам 0, на метрики не влияют.
 - Набор правится только вместе с журналом подбора: после правки baseline пересчитывается.
+- У q02 `distributed systems` статьи о предмете в корпусе нет — это единственный запрос без оценки 2.
 
-**Спорные оценки (найдены глубоким саморевью go 3, набор не менялся — журнал подбора посчитан на нём).** Пересмотреть
-вместе с пересчётом журнала (go 5):
-- q02 `distributed systems`: статьи о предмете в корпусе нет, `Distributed_transaction` и `Shard_(database_architecture)`
-  получили 2, хотя по правилам часть предмета — 1.
-- q24 `how to become a programmer`: `Software_engineering` — 1, а `Software_development` (в топ-10 baseline и msm 75%)
-  не размечен.
-- q06 `who wrote the first computer program`: `Plankalkül`, `Konrad_Zuse`, `ENIAC` не размечены; оценка 1 только
-  увеличила бы выигрыш msm 75% — решение D33 не меняется.
+**Версия 2 (go 5, D-go5-8 A).** Пул дополнен топ-20 `/semantic`, `/hybrid` и `/hybrid` без `minimum_should_match` —
+иначе kNN оценивался бы по разметке, подогнанной под BM25. По тем же правилам размечены только статьи, которых не
+показывала ни одна BM25-конфигурация: 220 новых кандидатов, оценку 1 получили 5 (`OpenSearch_(software)` у q03 и
+q13, `Search_engine_indexing` у q04, `Frances_Spence` и `Kathleen_Antonelli` у q06). Заодно закрыты спорные оценки,
+найденные саморевью go 3 (эти статьи были в пуле BM25):
+- q02: `Distributed_transaction` и `Shard_(database_architecture)` 2 → 1 (часть предмета, а не предмет);
+- q06 `who wrote the first computer program`: + `Plankalkül`, `Konrad_Zuse`, `ENIAC`, `Jean_Bartik` — 1;
+- q24 `how to become a programmer`: + `Software_development` — 1.
+
+Поэтому метрики go 3 (набор v1) и go 5 (v2) не сравниваются напрямую — BM25 пересчитан на v2 (журнал подбора).
 
 **Кто размечал.** По решению владельца (go 3, D-go3-9 C) разметку сделал Claude по этим правилам — это отступление
 от правила курса «размечают люди, LLM-судья шумит». Следствие: метрики сравнивают конфигурации между собой на одном

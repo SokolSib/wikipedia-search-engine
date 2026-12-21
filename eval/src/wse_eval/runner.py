@@ -2,7 +2,8 @@
 
 Each query is sent ``repeat`` times: metrics come from the first answer, every repeat must return the same ranking
 (RULES §7.2: a baseline run twice gives the same metrics), latency samples are all requests (client-side, ms).
-BM25 parameters other than the service defaults are sent as debug overrides (``debug.allow_param_overrides: true``).
+Parameters other than the service defaults are sent as debug overrides (``debug.allow_param_overrides: true``).
+Endpoints (go 5): ``search`` (BM25, ``from``/``size``), ``semantic`` (kNN) and ``hybrid`` (RRF) — the last two take ``k``.
 """
 
 from __future__ import annotations
@@ -32,6 +33,7 @@ class EvalReport:
     k: int
     runs: tuple[QueryRun, ...]
     latencies_ms: tuple[float, ...]
+    endpoint: str = "search"
 
     @property
     def summary(self) -> QueryMetrics:
@@ -58,6 +60,7 @@ def run_eval(
     k: int = 10,
     repeat: int = 1,
     label: str = "",
+    endpoint: str = "search",
 ) -> EvalReport:
     if repeat < 1:
         raise ValueError("repeat must be >= 1")
@@ -66,7 +69,7 @@ def run_eval(
     for query in queries:
         rankings = []
         for _ in range(repeat):
-            ranked, elapsed_ms = search(client, query.text, size=k, params=params)
+            ranked, elapsed_ms = search(client, query.text, size=k, params=params, endpoint=endpoint)
             rankings.append(ranked)
             latencies.append(elapsed_ms)
         first = rankings[0]
@@ -78,15 +81,32 @@ def run_eval(
                 stable=all(ranking == first for ranking in rankings),
             )
         )
-    return EvalReport(label=label, params=dict(params), k=k, runs=tuple(runs), latencies_ms=tuple(latencies))
+    return EvalReport(
+        label=label, params=dict(params), k=k, runs=tuple(runs), latencies_ms=tuple(latencies), endpoint=endpoint
+    )
+
+
+ENDPOINTS = ("search", "semantic", "hybrid")
+WINDOW_PARAMS = ("q", "from", "size", "k")  # set by eval itself from --k / --depth
+
+
+def check_request(params: Mapping[str, str], endpoint: str) -> None:
+    """``ValueError`` before any request: an unknown endpoint, or a ``--param`` that would move the evaluated window
+    (``from=5`` would score page 2 while the report claims the top K)."""
+    if endpoint not in ENDPOINTS:
+        raise ValueError(f"endpoint must be one of {', '.join(ENDPOINTS)}, got {endpoint!r}")
+    if clash := sorted(set(params) & set(WINDOW_PARAMS)):
+        raise ValueError(f"parameters {', '.join(clash)} are set by eval (--k, --depth), not by --param")
 
 
 def search(
-    client: httpx.Client, text: str, *, size: int, params: Mapping[str, str], offset: int = 0
+    client: httpx.Client, text: str, *, size: int, params: Mapping[str, str], endpoint: str = "search"
 ) -> tuple[tuple[str, ...], float]:
+    check_request(params, endpoint)
+    window = {"from": 0, "size": size} if endpoint == "search" else {"k": size}
     started = time.perf_counter()
-    response = client.get("/search", params={"q": text, "from": offset, "size": size, **params})
+    response = client.get(f"/{endpoint}", params={"q": text, **window, **params})
     elapsed_ms = (time.perf_counter() - started) * 1000
     if response.status_code != httpx.codes.OK:
-        raise RuntimeError(f"search {text!r} -> HTTP {response.status_code}: {response.text}")
+        raise RuntimeError(f"{endpoint} {text!r} -> HTTP {response.status_code}: {response.text}")
     return tuple(slug(hit["url"]) for hit in response.json()["hits"]), elapsed_ms

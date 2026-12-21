@@ -3,15 +3,13 @@
 from __future__ import annotations
 
 import asyncio
-import hashlib
 from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field, replace
 from fnmatch import fnmatch
 from typing import Any
 
-import grpc
-from wse_contracts.embedding import SERVICE_NAME, EmbedRequest, EmbedResponse
+from embedding_server_fakes import fake_vector
 from wse_contracts.index_schema import EMBEDDING_DIMS, SCHEMA_VERSION, IndexOptions, build_index_body
 from wse_indexer.domain.errors import AliasSwitchRejectedError, AliasTakenError, SearchIndexUnavailableError
 from wse_indexer.domain.page import BulkFailure, BulkResult, IndexDocument, SourcePage
@@ -121,13 +119,6 @@ class FakeIndex:
                 targets.remove(name)
 
 
-def fake_vector(text: str, dims: int = EMBEDDING_DIMS) -> tuple[float, ...]:
-    """Deterministic vector of a text: the same text gives the same vector (idempotent reindex), another text (even a
-    permutation of the same bytes) another vector. Values k/128 are exact in float32, so they survive ES unchanged."""
-    digest = hashlib.sha256(text.encode()).digest()
-    return tuple((digest[i % len(digest)] ^ (i & 0xFF)) / 128 - 1 for i in range(dims))
-
-
 @dataclass
 class FakeEmbedder:
     """``EmbeddingClient`` in memory: records the texts and how many calls were in flight at once."""
@@ -155,40 +146,3 @@ class FakeEmbedder:
             return fake_vector(text, self.dims)
         finally:
             self.in_flight -= 1
-
-
-@dataclass
-class EmbeddingServerBehaviour:
-    """What the fake embedding-service does with the next calls."""
-
-    dims: int = EMBEDDING_DIMS
-    abort: grpc.StatusCode | None = None
-    delay_s: float = 0.0
-    texts: list[str] = field(default_factory=list)
-
-
-@asynccontextmanager
-async def fake_embedding_server(behaviour: EmbeddingServerBehaviour) -> AsyncIterator[str]:
-    """In-process gRPC server with the contract of ``proto/embedding.proto`` (no model); yields ``host:port``."""
-
-    async def embed(
-        request: EmbedRequest, context: grpc.aio.ServicerContext[EmbedRequest, EmbedResponse]
-    ) -> EmbedResponse:
-        behaviour.texts.append(request.text)
-        if behaviour.delay_s:
-            await asyncio.sleep(behaviour.delay_s)
-        if behaviour.abort is not None:
-            await context.abort(behaviour.abort, "fake failure")
-        return EmbedResponse(vector=fake_vector(request.text, behaviour.dims))
-
-    server = grpc.aio.server()
-    handler = grpc.unary_unary_rpc_method_handler(
-        embed, request_deserializer=EmbedRequest.FromString, response_serializer=EmbedResponse.SerializeToString
-    )
-    server.add_generic_rpc_handlers((grpc.method_handlers_generic_handler(SERVICE_NAME, {"Embed": handler}),))
-    port = server.add_insecure_port("127.0.0.1:0")
-    await server.start()
-    try:
-        yield f"127.0.0.1:{port}"
-    finally:
-        await server.stop(0)

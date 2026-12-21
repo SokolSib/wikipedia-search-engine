@@ -116,6 +116,7 @@ mypy_path = [
     "libs/settings/src",
     "libs/common/src",
     "libs/contracts/src",
+    "libs/contracts/tests",
     "db/wse_pages_migrations/src",
     "db/wse_pages_migrations/tests",
     "services/crawler/src",
@@ -154,7 +155,7 @@ warn_required_dynamic_aliases = true
 minversion = "9.0"
 testpaths = ["tests", "libs", "db", "services", "eval"]
 # Test helpers shared by unit and integration tests (plain modules: one conftest.py per repository, see AGENTS.md).
-pythonpath = ["db/wse_pages_migrations/tests", "services/crawler/tests", "services/indexer/tests", "services/search_api/tests", "services/embedding_service/tests"]
+pythonpath = ["libs/contracts/tests", "db/wse_pages_migrations/tests", "services/crawler/tests", "services/indexer/tests", "services/search_api/tests", "services/embedding_service/tests"]
 addopts = ["--strict-markers", "--strict-config", "--import-mode=importlib", "-ra"]
 markers = [
     "unit: pure logic, no network or infrastructure",
@@ -262,13 +263,20 @@ layers = ["host", "api", "business", "integration", "domain"]
 name = "search-api: business sees only abstractions"
 type = "forbidden"
 source_modules = ["wse_search_api.business"]
-forbidden_modules = ["wse_search_api.integration.elasticsearch", "elasticsearch", "elastic_transport", "aiohttp", "fastapi"]
+forbidden_modules = [
+    "wse_search_api.integration.elasticsearch", "wse_search_api.integration.embedding", "elasticsearch",
+    "elastic_transport", "aiohttp", "fastapi", "grpc", "wse_contracts.embedding",
+]
 
 [[tool.importlinter.contracts]]
 name = "search-api: api does not reach implementations"
 type = "forbidden"
 source_modules = ["wse_search_api.api"]
-forbidden_modules = ["wse_search_api.integration.elasticsearch", "wse_search_api.business.search", "elasticsearch", "elastic_transport"]
+forbidden_modules = [
+    "wse_search_api.integration.elasticsearch", "wse_search_api.integration.embedding", "wse_search_api.business.search",
+    "wse_search_api.business.semantic", "wse_search_api.business.hybrid", "wse_search_api.business.health",
+    "elasticsearch", "elastic_transport", "grpc",
+]
 
 [[tool.importlinter.contracts]]
 name = "search-api: domain is infrastructure-free"
@@ -280,7 +288,11 @@ forbidden_modules = ["psycopg", "psycopg_pool", "elasticsearch", "elastic_transp
 name = "Applications are independent: search-api uses no other application"
 type = "forbidden"
 source_modules = ["wse_search_api"]
-forbidden_modules = ["wse_pages_migrations", "wse_crawler", "wse_indexer", "wse_eval", "psycopg"]
+# The query vector comes from embedding-service over gRPC only (course constraint 4): no model in search-api.
+forbidden_modules = [
+    "wse_pages_migrations", "wse_crawler", "wse_indexer", "wse_eval", "wse_embedding_service", "psycopg",
+    "sentence_transformers", "torch", "transformers", "tokenizers", "huggingface_hub",
+]
 
 [[tool.importlinter.contracts]]
 name = "Other applications do not use search-api"

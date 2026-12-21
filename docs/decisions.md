@@ -202,7 +202,8 @@
   работает только на 11 запросах из 3+ слов. Выигрыш: q03 +0.42, q06 +0.40, q25 +0.22, q08 +0.09, q15 +0.07,
   q19 +0.07; проигрыш: q18 −0.17 (Recall 0.86 → 0.43), q12 −0.07, q16 −0.05, q07 −0.01. Около 80% прироста — q03 и
   q06, оба со стоп-словами (`how`, `who … the`): `standard` их не убирает, и msm частично работает как обход стоп-слов
-  (фильтр стоп-слов не проверялся). 25 запросов — малая выборка: перепроверить на расширенном наборе (go 5).
+  (фильтр стоп-слов не проверялся). 25 запросов — малая выборка: перепроверить на расширенном наборе (в go 5 набор v2 — те же 25 запросов, D46; на v2
+  msm 75% подтверждено).
 - Не приняты: `fuzziness` (чинит опечатки, но шумит на точных запросах), `cross_fields` (другая модель полей),
   `title_boost` 1 (лучше по метрикам, но ДЗ требует `title^3`). `msm 75% + fuzziness` — лучшая измеренная
   конфигурация (0.855 / 0.980 / R 0.811 / P 0.376), но весь выигрыш — q09 (опечатка, +1.0) и q13; без q09 итог
@@ -250,7 +251,7 @@
 ### D38. Индекс вектора — `hnsw` явно (D-go4-4 A), версия схемы 2 (D-go4-5)
 - ES 9.6 для `dense_vector` с dims ≥ 384 по умолчанию ставит `bbq_hnsw` (двоичное квантование): на 100 документах
   экономия памяти не нужна, а точность падает. `index_options: {type: hnsw, m: 16, ef_construction: 100}` —
-  параметры в `vectors.*`; квантование (`int8_hnsw`…) — go 5 по eval.
+  параметры в `vectors.*`; квантование (`int8_hnsw`…) — в go 5 не делали (D46).
 - `SCHEMA_VERSION` 1 → 2: прошлый индекс без `embedding` переиндексацией заменяется на новый, алиас — атомарно.
   Порядок выката: embedding-service и indexer раньше search-api — новый search-api на индексе схемы 1 отвечает
   `/ready` 503 («чужая версия схемы»), пока indexer не пересоберёт индекс (compose так и делает).
@@ -295,6 +296,67 @@
   embedding и bulk не перекрываются по времени (на 100 документах незаметно, go 5); адрес сервиса — только `host:port`
   (без IPv6 и `unix:`); `server.max_text_chars` сервиса не сверяется с `embedding.max_chars` indexer (20 000 против
   1 500). Мягкая остановка: health NOT_SERVING видят только потоки `Watch`, `Check` получает UNAVAILABLE.
+
+## go 5 — Vector Search (+ гибрид)
+
+Анализ и выбор владельца — артефакт сессии `go-5/analysis.md` §5а (вне репозитория).
+
+### D42. `/semantic` — ровно ДЗ (D-go5-1 A, D-go5-2 A, D-go5-3 A, D-go5-7 A)
+- `GET /semantic?q&k` → вектор запроса по gRPC → top-level `knn {field: embedding, query_vector, k, num_candidates}`,
+  `size = k` → `{"hits":[{title,url,score}]}`. Полей `total/from/size` нет: у kNN нет пагинации, `total` = `k`.
+- `score` — `_score` ES как есть: для `cosine` это `(1 + cos) / 2`, 0…1 (пример ДЗ `0.93` — в этой шкале).
+- `k` — 1…50, по умолчанию 10 (пример ДЗ); `num_candidates = min(10 000, max(100, 10·k))` — пример ДЗ (k 10 → 100).
+  На 100 документах (1 шард) `num_candidates ≥ 100` — это полный перебор, разница видна только в задержке.
+- Порог сходства `knn.similarity` выключен (ДЗ — всегда top-k), параметр есть; задаётся сырым cosine −1…1 (так у ES).
+- Проверки `q` — те же, что у `/search` (общая `business/search/validation.py`); `num_candidates < k` отсекается 422
+  до ES (ES ответил бы 400).
+
+### D43. Общий gRPC-клиент embedding в `wse_contracts` (D-go5-4 B)
+- `wse_contracts.embedding.client`: `open_channel` (лимиты сообщения, reconnect 1→5 с), `EmbeddingServiceClient`
+  (`wait_ready`, `embed` с дедлайном, без ретраев) и ошибки контракта `EmbeddingServiceUnavailableError` (UNAVAILABLE,
+  CANCELLED, RESOURCE_EXHAUSTED, не готов) → `EmbeddingServiceTimeoutError` (DEADLINE_EXCEEDED),
+  `EmbeddingServiceRejectedError` (прочие коды) — как `*-shared` ApiClient команды (`architecture.md` §2).
+- indexer и search-api держат в `integration/embedding` только адаптер: ошибки контракта → свои доменные. Поведение
+  indexer не изменилось, кроме `RESOURCE_EXHAUSTED` — теперь «недоступен», а не «ошибка» (оба валят запуск).
+- Фейковый сервер для тестов — `libs/contracts/tests/embedding_server_fakes.py` (общий для contracts, indexer,
+  search-api; есть версия в фоновом потоке для `TestClient`).
+
+### D44. search-api без embedding-service (D-go5-5 B)
+- Старт не ждёт embedding-service (как отсутствующий алиас, D-go3-5 B). `/ready` добавляет проверку `embedding`
+  (канал READY за `embedding.ready_timeout_ms`) и отвечает 503, пока сервис недоступен; `/search` работает.
+- `/semantic`, `/hybrid`: UNAVAILABLE / перегрузка → 503 `embedding_unavailable`, дедлайн `embedding.timeout_ms` (300)
+  → 504 `embedding_timeout`, отказ сервиса или вектор не 384 → 502 `embedding_error`. Адрес сервиса — только в лог.
+- compose: search-api `depends_on embedding-service: service_started` — не `service_healthy`: модель не загрузилась —
+  `/search` всё равно работает (indexer, которому без векторов делать нечего, ждёт `service_healthy`).
+
+### D45. `/hybrid` — RRF в search-api (D-go5-6 B, владелец вопреки рекомендации «отдельным PR»)
+- RRF в Elasticsearch (`retriever.rrf`) на лицензии basic отвечает 403 — слияние в коде search-api (урок 6 это
+  допускает): параллельно (`TaskGroup`) BM25 top-`window` и embed → kNN top-`window`, `score = Σ wᵢ / (c + rankᵢ)`,
+  ранги с 1, ключ — `url` (UNIQUE в `pages`), равные — по лучшему рангу, затем url. Ответ — формат `/semantic`.
+- Параметры `hybrid.rank_constant` 60, `window` 50 (≥ `knn.max_k`), веса 1/1; BM25-ветка — умолчания `/search`
+  (`minimum_should_match 75%`), kNN — умолчания `/semantic`. Отказ любой ветки → ошибка запроса (молча на BM25 не
+  деградируем). Динамическую альфу (вводный урок) не делали.
+
+### D46. Не делаем в go 5 (D-go5-9)
+- `similarity: dot_product` вместо `cosine` — mapping задан ДЗ; векторы единичные, выигрыш — только скорость.
+- Чанки — контракт ДЗ «один вектор на статью»; решение по eval (журнал `tuning.md`).
+- Квантование векторов, подбор `search.connections_per_node`, нагрузка на большом корпусе, расширение золотого набора
+  сверх 25 запросов — переносились «в go 5», не делались: на 100 статьях не видны (D30, D33, D35).
+
+### D47. Поправки по глубокому саморевью go 5
+- Неизвестные параметры запроса → 422 `unknown parameters: …` на `/search`, `/semantic`, `/hybrid` (раньше FastAPI их
+  молча отбрасывал: `/semantic?minimum_should_match=` или опечатка `rank_constnt` давали 200 с умолчаниями, и eval
+  подписывал прогон конфигурацией, которой не было). Это меняет поведение `/search` с go 3: лишний параметр теперь
+  ошибка, а не тишина.
+- `/hybrid`: ветка с весом 0 не выполняется (не платим за неё и не падаем от неё: `knn_weight: 0` переживает
+  недоступный embedding-service); оба веса 0 — 422.
+- `/ready` выполняет проверки ES и embedding параллельно; закрытый канал gRPC (запрос во время остановки) — «недоступен»,
+  а не 500; отладочные значения: нецелое для целого и NaN/inf → 422.
+- eval: `endpoint=` и `--param` проверяются до первого запроса (код 2); `from`, `size`, `k` в `--param` запрещены —
+  их задают `--k`/`--depth`. Набор v2: из 220 новых кандидатов оценку 1 получили 5, а не 8 (поправлен счёт в
+  документах).
+- Худший случай задержки `/semantic` — `embedding.timeout_ms` + `search.request_timeout_ms` (0.3 + 1.0 с): общего
+  дедлайна нет, лимит каждого шага — свой (бюджет урока 5 соблюдён на живых замерах, а не гарантирован).
 
 ## Инфраструктура (prep)
 

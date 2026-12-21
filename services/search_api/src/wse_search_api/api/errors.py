@@ -16,6 +16,9 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from wse_search_api.domain.errors import (
+    EmbeddingBackendError,
+    EmbeddingTimeoutError,
+    EmbeddingUnavailableError,
     IndexUnavailableError,
     InvalidQueryError,
     ResultWindowExceededError,
@@ -35,6 +38,9 @@ DOMAIN_ERRORS: dict[type[SearchError], tuple[int, str]] = {
     SearchUnavailableError: (503, "search_unavailable"),
     SearchTimeoutError: (504, "search_timeout"),
     SearchBackendError: (502, "search_backend_error"),
+    EmbeddingUnavailableError: (503, "embedding_unavailable"),
+    EmbeddingTimeoutError: (504, "embedding_timeout"),
+    EmbeddingBackendError: (502, "embedding_error"),
 }
 
 

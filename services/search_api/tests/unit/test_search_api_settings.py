@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import dataclasses
+import re
 from pathlib import Path
 
 import pytest
-from wse_search_api.domain.query import Bm25Params
-from wse_search_api.host.container import bm25_defaults, search_limits
+from wse_search_api.domain.query import Bm25Params, HybridParams, KnnParams
+from wse_search_api.host.container import bm25_defaults, hybrid_defaults, knn_defaults, ranked_limits, search_limits
 from wse_search_api.host.settings import SERVICE_NAME, SearchApiSettings
 from wse_settings import ConfigError, load_settings
 
@@ -47,3 +48,31 @@ def test_env_overrides_a_key() -> None:
 def test_bad_values_stop_the_start(key: str, value: str, fragment: str) -> None:
     with pytest.raises(ConfigError, match=fragment):
         load(**{key: value})
+
+
+def test_knn_and_hybrid_defaults_are_the_assignment_and_the_owner_choice() -> None:
+    settings = load()
+    assert knn_defaults(settings) == KnnParams()  # k 10 -> num_candidates 100 (assignment), no threshold (D-go5-7 A)
+    assert KnnParams().candidates_for(settings.knn.default_k) == 100
+    assert hybrid_defaults(settings) == HybridParams()  # RRF 60, window 50, weights 1/1 (D-go5-6 B)
+    limits = ranked_limits(settings)
+    assert (limits.default_k, limits.max_k, limits.max_query_chars) == (10, 50, 256)
+    assert settings.embedding.address == "localhost:50051"  # config/common.yaml
+    assert settings.embedding.timeout_ms == 300
+
+
+@pytest.mark.parametrize(
+    ("env", "fragment"),
+    [
+        ({"KNN__DEFAULT_K": "60"}, "default_k (60) must not exceed max_k (50)"),
+        ({"KNN__SIMILARITY": "2"}, "similarity"),
+        ({"KNN__MIN_NUM_CANDIDATES": "10001"}, "min_num_candidates"),
+        ({"HYBRID__WINDOW": "40"}, "hybrid.window (40) must not be below knn.max_k (50)"),
+        ({"HYBRID__BM25_WEIGHT": "0", "HYBRID__KNN_WEIGHT": "0"}, "must not both be 0"),
+        ({"EMBEDDING__ADDRESS": "nohost"}, "address"),
+        ({"EMBEDDING__TIMEOUT_MS": "0"}, "timeout_ms"),
+    ],
+)
+def test_bad_knn_values_stop_the_start(env: dict[str, str], fragment: str) -> None:
+    with pytest.raises(ConfigError, match=re.escape(fragment)):
+        load(**env)

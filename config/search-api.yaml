@@ -1,5 +1,6 @@
 # search-api (services/search_api). Overrides config/common.yaml. Every key: docs/tuning.md, section Search API.
-# Env example: SEARCH_API__BM25__TITLE_BOOST=5, SEARCH_API__ELASTICSEARCH__URL=http://elasticsearch:9200
+# Env example: SEARCH_API__BM25__TITLE_BOOST=5, SEARCH_API__ELASTICSEARCH__URL=http://elasticsearch:9200,
+#              SEARCH_API__EMBEDDING__ADDRESS=embedding-service:50051
 # All keys apply on restart (no cache, no live reload: D-go3-7 A).
 
 server:
@@ -35,5 +36,23 @@ search:
   request_timeout_ms: 1000     # client HTTP timeout of a search; must exceed timeout_ms
   connections_per_node: 10     # client pool to Elasticsearch; waiting for a connection counts into request_timeout_ms
 
+embedding:                     # embedding-service over gRPC for /semantic and /hybrid; address: config/common.yaml
+  timeout_ms: 300              # deadline of the Embed call of one query (lesson 5: the whole search ~200-300 ms); -> 504
+  ready_timeout_ms: 300        # /ready waits this long for the channel; not READY -> /ready 503 (D-go5-5 B)
+  max_message_mb: 4
+
+knn:                           # GET /semantic (HW Vector Search); D-go5-3 A
+  default_k: 10                # k when the request has none (assignment example)
+  max_k: 50                    # k beyond it -> 422
+  num_candidates_factor: 10    # num_candidates = min(10000, max(min_num_candidates, k * factor)); k 10 -> 100 (assignment)
+  min_num_candidates: 100
+  similarity: null             # minimum raw cosine (-1..1); null = off, always top k (D-go5-7 A)
+
+hybrid:                        # GET /hybrid: BM25 + kNN fused by RRF in search-api (D-go5-6 B; ES RRF needs a paid license)
+  rank_constant: 60            # RRF: score = sum(weight / (rank_constant + rank)); 60 = lesson 6 / Elasticsearch default
+  window: 50                   # top N of each branch; >= knn.max_k
+  bm25_weight: 1.0             # weighted RRF; 0 turns a branch off
+  knn_weight: 1.0
+
 debug:
-  allow_param_overrides: false # true: BM25 parameters and explain=true accepted in /search (eval, debugging only)
+  allow_param_overrides: false # true: BM25 / kNN / RRF parameters and explain=true accepted in the request (eval, debugging only)

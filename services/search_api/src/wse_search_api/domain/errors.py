@@ -29,3 +29,15 @@ class SearchTimeoutError(SearchError):
 
 class SearchBackendError(SearchError):
     """Elasticsearch answered with an error (502)."""
+
+
+class EmbeddingUnavailableError(SearchError):
+    """embedding-service cannot be reached or is overloaded: no vector for the query (503)."""
+
+
+class EmbeddingTimeoutError(SearchError):
+    """embedding-service did not answer within ``embedding.timeout_ms`` (504)."""
+
+
+class EmbeddingBackendError(SearchError):
+    """embedding-service rejected the query or returned a vector of the wrong size (502)."""
