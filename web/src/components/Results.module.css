@@ -1,0 +1,14 @@
+.summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  margin: 12px 0 4px;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.hint {
+  margin-left: auto;
+  color: var(--faint);
+}

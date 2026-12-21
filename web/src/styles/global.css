@@ -1,0 +1,125 @@
+/* Colours of Wikipedia (D-go6 §6: style «Википедия»): white, dark ink, link blue; the dark theme is the same at night. */
+:root {
+  color-scheme: light dark;
+  --bg: #ffffff;
+  --bg-head: #f8f9fa;
+  --ink: #202122;
+  --muted: #54595d;
+  --faint: #72777d;
+  --link: #3366cc;
+  --link-visited: #6b4ba1;
+  --line: #c8ccd1;
+  --line-soft: #eaecf0;
+  --surface: #ffffff;
+  --tile: #eaecf0;
+  --hover: #eaf3ff;
+  --mark: #fef6e7;
+  --ok: #14866d;
+  --warn: #a66200;
+  --bad: #d73333;
+  --on-link: #ffffff;
+  --serif: 'Linux Libertine', 'Georgia', 'Times', serif;
+  --sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #101418;
+  --bg-head: #1b1f24;
+  --ink: #eaecf0;
+  --muted: #a2a9b1;
+  --faint: #8a9097;
+  --link: #88a3e8;
+  --link-visited: #b39ce0;
+  --line: #3a3f45;
+  --line-soft: #262a30;
+  --surface: #1b1f24;
+  --tile: #2a2f35;
+  --hover: #1e2b44;
+  --mark: #3a3220;
+  --ok: #4cc29f;
+  --warn: #e0a64a;
+  --bad: #ff7b7b;
+  --on-link: #101418;
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --bg: #101418;
+    --bg-head: #1b1f24;
+    --ink: #eaecf0;
+    --muted: #a2a9b1;
+    --faint: #8a9097;
+    --link: #88a3e8;
+    --link-visited: #b39ce0;
+    --line: #3a3f45;
+    --line-soft: #262a30;
+    --surface: #1b1f24;
+    --tile: #2a2f35;
+    --hover: #1e2b44;
+    --mark: #3a3220;
+    --ok: #4cc29f;
+    --warn: #e0a64a;
+    --bad: #ff7b7b;
+    --on-link: #101418;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+}
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font: 16px/1.5 var(--sans);
+  overflow-x: clip;
+}
+
+a {
+  color: var(--link);
+  text-decoration: none;
+}
+
+a:hover {
+  text-decoration: underline;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: 2px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}

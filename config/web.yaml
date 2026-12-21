@@ -1,0 +1,29 @@
+# web (React UI, web/). Read at build time by web/vite.config.ts and checked against web/config.schema.json.
+# Env override at build time: WEB__<SECTION>__<KEY>, e.g. WEB__SEARCH__PAGE_SIZE=20.
+# The UI always calls the API at /api (nginx in docker compose, the Vite proxy in dev): no API address here (D-go6-2 A).
+# Every key: docs/tuning.md, section Web. All keys apply on rebuild; dev.* only to `npm run dev`.
+
+search:
+  default_mode: hybrid         # bm25 | semantic | hybrid — mode of a new search (D-go6-3 B; best nDCG@10 in go 5)
+  page_size: 10                # results per page in every mode (<= paging.max_size of search-api)
+  vector_top_k: 50             # k asked from /semantic and /hybrid, paged in the browser (D-go6-4 A; <= knn.max_k)
+  max_query_len: 256           # characters; the input stops there (= query.max_len of search-api)
+  max_window: 10000            # BM25 pages end at from + size = this (= paging.max_window of search-api; 400 beyond)
+
+suggest:                       # search-box suggestions from GET /api/suggest (D-go6-15 A)
+  enabled: true
+  min_chars: 2                 # ask from this many characters (= suggest.min_chars of search-api)
+  debounce_ms: 150             # wait after the last keystroke
+  size: 5                      # articles in the list (<= suggest.max_size of search-api)
+
+thumbnails:                    # lead images of the articles from Wikipedia (D-go6-14 A); a letter tile otherwise
+  enabled: true
+  size_px: 96                  # requested width; shown at 48 css px (sharp on 2x screens)
+  api_url: https://en.wikipedia.org/w/api.php   # MediaWiki action API, one request per page; *.wikipedia.org only (CSP)
+
+http:
+  timeout_ms: 5000             # one API request; < 10 s, where nginx cuts the request (proxy_read_timeout)
+  retry: 1                     # repeats of a failed GET on network errors and 503 only
+
+dev:
+  api_target: http://127.0.0.1:8000   # where `npm run dev` proxies /api

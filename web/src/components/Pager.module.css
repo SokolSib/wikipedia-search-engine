@@ -1,0 +1,43 @@
+.pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin: 20px 0;
+}
+
+.pager button {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 34px;
+  height: 32px;
+  justify-content: center;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  background: var(--surface);
+  color: var(--link);
+  cursor: pointer;
+}
+
+.pager button:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.pager button:disabled {
+  color: var(--faint);
+  cursor: default;
+}
+
+.pager button[aria-current='page'] {
+  background: var(--link);
+  border-color: var(--link);
+  color: var(--on-link);
+  font-weight: 600;
+}
+
+.gap {
+  padding: 0 4px;
+  color: var(--faint);
+}

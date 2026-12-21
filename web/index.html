@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta
+      name="description"
+      content="Поиск по статьям английской Википедии: по словам (BM25), по смыслу (kNN) и вместе (RRF)"
+    />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>WikiSearch</title>
+    <script>
+      // Theme before the first paint: no flash of the wrong colours (the same key as src/hooks/useTheme.ts).
+      try {
+        const saved = localStorage.getItem('wse-theme');
+        if (saved === 'light' || saved === 'dark') document.documentElement.dataset.theme = saved;
+      } catch {}
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
