@@ -216,9 +216,9 @@ async def test_rerun_of_a_small_complete_site_reads_storage_only() -> None:
     assert depths(report) == {"Root": 0, "A": 1, "B": 2}
 
 
-async def test_resume_through_an_alias_requests_the_alias_but_adds_no_row() -> None:
-    """Owner decision D-go1-7 with the assignment schema: an alias of a stored page is requested again to learn its
-    canonical URL; the stored page then contributes its links, no new row."""
+async def test_resume_through_an_alias_reads_the_alias_from_stored_html_without_a_request() -> None:
+    """Owner decision D23 (after QA): the stored page carries "Redirected from <alias>", so on resume the alias is
+    resolved from PostgreSQL; the stored page contributes its links, no request and no new row."""
     wiki = MiniWiki().article("Root", "Alias", "Z").article("Target", "Deep").article("Z").article("Deep")
     wiki.alias("Alias", "Target")
     dao = InMemoryPageDao()
@@ -227,10 +227,26 @@ async def test_resume_through_an_alias_requests_the_alias_but_adds_no_row() -> N
 
     report, _ = await crawl(wiki, dao, max_pages=10)
 
-    assert wiki.requests.count(url("Alias")) == 1
+    assert url("Alias") not in wiki.requests
     assert url("Target") not in wiki.requests
     assert set(dao.rows) == {url("Root"), url("Target"), url("Z"), url("Deep")}
-    assert depths(report)["Deep"] == 2
+    assert depths(report) == {"Root": 0, "Target": 1, "Z": 1, "Deep": 2}
+
+
+async def test_rerun_with_pages_stored_through_aliases_restores_all_of_them_with_their_depths() -> None:
+    """QA finding go 1: pages reached only through a wiki redirect were missing from the rerun report and their links
+    gave other pages a wrong depth."""
+    wiki = MiniWiki().article("Root", "Alias", "B").article("Target", "C").article("B", "C2").article("C").article("C2")
+    wiki.alias("Alias", "Target")
+    dao = InMemoryPageDao()
+    first, _ = await crawl(wiki, dao, max_pages=5)
+    wiki.requests.clear()
+
+    report, _ = await crawl(wiki, dao, max_pages=5)
+
+    assert wiki.requests == []
+    assert {p.url for p in report.restored} == set(dao.rows) == {p.url for p in first.saved}
+    assert depths(report) == depths(first) == {"Root": 0, "Target": 1, "B": 1, "C": 2, "C2": 2}
 
 
 async def test_seed_must_be_an_article_on_the_allowed_host() -> None:

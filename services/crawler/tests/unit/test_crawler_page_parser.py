@@ -48,3 +48,16 @@ def test_document_order_is_kept_and_empty_hrefs_skipped() -> None:
     html = '<div id="mw-content-text"><a href="/wiki/B">b</a><a href="">x</a><a>no</a><a href="/wiki/A">a</a></div>'
 
     assert parse_page(html, SELECTOR).hrefs == ["/wiki/B", "/wiki/A"]
+
+
+def test_redirected_from_gives_the_alias_title() -> None:
+    parsed = parse_page(article_html("Elastic_(company)", [], redirected_from="Elastic NV & Co"), SELECTOR)
+
+    assert parsed.redirected_from == "Elastic NV & Co"
+
+
+def test_page_not_served_through_an_alias_has_no_redirected_from() -> None:
+    assert parse_page(article_html("Lucene", []), SELECTOR).redirected_from is None
+    assert (
+        parse_page('<span class="mw-redirectedfrom"><a href="/wiki/X">X</a></span>', SELECTOR).redirected_from is None
+    )

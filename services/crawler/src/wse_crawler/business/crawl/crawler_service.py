@@ -7,7 +7,9 @@
 - Deduplication: ``seen`` (URLs already queued) before a request, ``claimed`` (canonical URLs already handled) after it.
   Wikipedia serves a wiki redirect with 200 at the alias URL, so the duplicate is only known from ``<link rel=canonical>``.
 - Resume: pages already in PostgreSQL are never downloaded again — their links come from the stored HTML, and their
-  depth is recomputed by this same BFS (the table has no depth column, owner decision D-go1-1 A).
+  depth is recomputed by this same BFS (the table has no depth column, owner decision D-go1-1 A). A page stored
+  through a wiki redirect is found by its alias too: the alias is read from the stored HTML ("Redirected from"),
+  so the alias is not requested again (owner decision after QA, D23).
 - Each new page is stored in its own short transaction: an interrupted run leaves consistent data and is resumable.
 """
 
@@ -16,6 +18,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from dataclasses import dataclass, field
+from urllib.parse import quote
 
 from wse_common.db.abstractions import UnitOfWork
 
@@ -56,8 +59,10 @@ class WikiCrawlerService:
             raise InvalidSeedError(f"seed {seed!r} is not an article URL on the allowed host")
         stored = await self._pages.list_urls()
         run = _Run(stored=stored, budget=_PageBudget(self._limits.max_pages, already_stored=len(stored)))
+        run.aliases = await self._stored_aliases(stored)
         report = CrawlReport(seed=seed_url)
-        _log.info("crawl started", extra={"seed": seed_url, "already_stored": len(stored), **_limits(self._limits)})
+        extra = {"seed": seed_url, "already_stored": len(stored), "stored_aliases": len(run.aliases)}
+        _log.info("crawl started", extra={**extra, **_limits(self._limits)})
 
         level, run.seen = [seed_url], {seed_url}
         for depth in range(self._limits.max_depth + 1):
@@ -101,8 +106,8 @@ class WikiCrawlerService:
     async def _visit(self, url: str, depth: int, run: _Run, report: CrawlReport) -> list[str]:
         if url in run.claimed:  # already handled as the canonical URL of an alias: no second request
             return _skip(report, url, depth, SkipReason.DUPLICATE, level=logging.DEBUG)
-        if url in run.stored:
-            return await self._restore(url, depth, run, report)
+        if (stored_url := url if url in run.stored else run.aliases.get(url)) is not None:
+            return await self._restore(stored_url, depth, run, report, requested=url)
         if not self._robots.allowed(url):
             return _skip(report, url, depth, SkipReason.ROBOTS)
         if not await run.budget.reserve():
@@ -146,8 +151,15 @@ class WikiCrawlerService:
             _log.info("page already stored", extra={"url": canonical, "requested": url, "depth": depth})
         return self._links(parsed, fetched.final_url, canonical, depth, report)
 
-    async def _restore(self, url: str, depth: int, run: _Run, report: CrawlReport) -> list[str]:
-        """A page from an earlier run: take its links from PostgreSQL, no request to Wikipedia."""
+    async def _restore(self, url: str, depth: int, run: _Run, report: CrawlReport, *, requested: str) -> list[str]:
+        """A page from an earlier run, reached by its own URL or by an alias known from the stored HTML (``requested``):
+        take its links from PostgreSQL, no request to Wikipedia."""
+        if requested != url:
+            run.seen.add(url)
+            if url in run.claimed:
+                return _skip(
+                    report, requested, depth, SkipReason.DUPLICATE, detail=f"canonical {url}", level=logging.DEBUG
+                )
         run.claimed.add(url)
         html = await self._pages.get_html(url)
         if html is None:  # removed after list_urls(); not ours to re-download in this run
@@ -157,6 +169,21 @@ class WikiCrawlerService:
         report.restored.append(VisitedPage(url=url, depth=depth, title=parsed.title))
         _log.info("page restored from storage", extra={"url": url, "depth": depth})
         return self._links(parsed, url, url, depth, report)
+
+    async def _stored_aliases(self, stored: set[str]) -> dict[str, str]:
+        """Alias URL -> stored canonical URL, from the "Redirected from" mark the stored HTML carries.
+
+        Reads every stored page once at start; fine for the course limits, a full-scale crawler would keep the alias
+        in its own table (crawler README, "what breaks at web scale").
+        """
+        aliases: dict[str, str] = {}
+        for url in sorted(stored):
+            html = await self._pages.get_html(url)
+            alias_title = parse_page(html, self._content_selector).redirected_from if html else None
+            alias = self._normalizer.normalize(f"/wiki/{quote(alias_title)}", url) if alias_title else None
+            if alias is not None and alias != url and alias not in stored:
+                aliases[alias] = url
+        return aliases
 
     def _canonical(self, parsed: ParsedPage, final_url: str) -> str | None:
         """The page's own canonical link decides; only a page without one falls back to the final URL.
@@ -194,6 +221,7 @@ class _Run:
     budget: _PageBudget
     seen: set[str] = field(default_factory=set)  # URLs ever queued (requested and canonical)
     claimed: set[str] = field(default_factory=set)  # canonical URLs whose page was handled in this run
+    aliases: dict[str, str] = field(default_factory=dict)  # alias URL -> stored canonical URL (from stored HTML)
 
 
 class _PageBudget:

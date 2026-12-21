@@ -32,9 +32,17 @@ def url(title: str) -> str:
     return f"{BASE}/wiki/{quote(title, safe=';@$!*(),/~:')}"
 
 
-def article_html(title: str, links: Iterable[str], canonical: str | None = None) -> str:
+def article_html(
+    title: str, links: Iterable[str], canonical: str | None = None, redirected_from: str | None = None
+) -> str:
     anchors = "\n".join(
         f'<a rel="mw:WikiLink" href="{escape(url(t))}" title="{escape(t)}">{escape(t)}</a>' for t in links
+    )
+    mark = (
+        f'<span class="mw-redirectedfrom">(Redirected from <a href="/w/index.php?title={quote(redirected_from)}'
+        f'&amp;redirect=no" class="mw-redirect">{escape(redirected_from)}</a>)</span>'
+        if redirected_from
+        else ""
     )
     return f"""<!DOCTYPE html>
 <html><head><title>{escape(title.replace("_", " "))} - Wikipedia</title>
@@ -42,6 +50,7 @@ def article_html(title: str, links: Iterable[str], canonical: str | None = None)
 <body>
 <nav><a href="/wiki/Main_Page">Main page</a> <a href="{BASE}/wiki/Special:Random">Random</a></nav>
 <h1 id="firstHeading" class="firstHeading"><span>{escape(title.replace("_", " "))}</span></h1>
+<div id="contentSub">{mark}</div>
 <div id="mw-content-text"><div class="mw-parser-output">
 <p>{anchors}</p>
 <a href="#cite_note-1">[1]</a> <a href="./Category:Test_pages">Category</a>
@@ -65,9 +74,9 @@ class MiniWiki:
         return self
 
     def alias(self, alias: str, target: str) -> MiniWiki:
-        """Wiki redirect: 200 at the alias URL, same content as the target, canonical = target."""
+        """Wiki redirect: 200 at the alias URL, same content as the target, canonical = target, "Redirected from"."""
         links = self._links_of(target)
-        self.pages[alias] = article_html(target, links, canonical=target)
+        self.pages[alias] = article_html(target, links, canonical=target, redirected_from=alias)
         return self
 
     def tree(self, root: str, fanout: int, depth: int) -> MiniWiki:
