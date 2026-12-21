@@ -45,6 +45,7 @@ class BulkSection(SettingsModel):
     max_backoff_s: float = Field(ge=1, le=600)
     max_failed_docs: int = Field(ge=0)
     refresh_interval_during_load: str = Field(pattern=_INTERVAL)
+    request_timeout_s: float = Field(gt=0, le=600)
 
     @model_validator(mode="after")
     def _backoff_bounds(self) -> Self:

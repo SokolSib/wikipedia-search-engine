@@ -3,12 +3,14 @@
 Every run builds a complete new version and switches the alias only when it is verified (go-2 decision D-go2-1 B):
 searches never see a half-filled index, a failed run leaves the previous version serving, a rerun is safe.
 
-1. Transaction + advisory lock: a second concurrent run fails fast instead of racing for the version and the alias.
+1. Transaction + advisory lock: a second concurrent run fails fast instead of racing for the version number.
 2. ``create`` ``<alias>_v<N+1>`` with ``refresh_interval = -1`` (bulk load without per-second refreshes).
 3. Read ``pages`` in ``id`` order by ``read.batch_size``; extract title and body; send ``_bulk`` by ``bulk.batch_docs``.
-4. Restore the refresh interval, refresh, wait for the health status, compare ``count`` with what was indexed.
-5. Too many failures or a wrong count -> the new index is deleted, the alias stays. Otherwise one atomic alias switch,
-   then versions older than ``index.keep_previous`` are deleted.
+4. Restore the refresh interval, refresh, wait for the health status; check ``count`` and the schema version.
+   Anything wrong -> the new index is deleted, the alias stays.
+5. Commit (the lock is released), then one atomic ``_aliases`` request. Every ``remove`` must find the alias where
+   the run saw it, so a concurrent change rejects the whole switch instead of leaving the alias on two indices.
+6. Versions below the new one beyond ``index.keep_previous`` are deleted (higher ones may belong to a running build).
 """
 
 from __future__ import annotations
@@ -16,14 +18,14 @@ from __future__ import annotations
 import logging
 import time
 from collections.abc import Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 
 from wse_common.db.abstractions import UnitOfWork
-from wse_contracts.index_schema import IndexOptions, build_index_body, parse_version, version_name
+from wse_contracts.index_schema import SCHEMA_VERSION, IndexOptions, parse_version, version_name
 
 from wse_indexer.business.index.html_extractor import ExtractionRules, extract
-from wse_indexer.data_access.abstractions import PageReader
-from wse_indexer.domain.errors import IndexBuildError, IndexerBusyError, IndexerError
+from wse_indexer.data_access.abstractions import PageDao
+from wse_indexer.domain.errors import AliasSwitchRejectedError, IndexBuildError, IndexerBusyError, IndexerError
 from wse_indexer.domain.page import IndexDocument, SourcePage
 from wse_indexer.domain.report import IndexReport, SkipReason
 from wse_indexer.integration.abstractions import SearchIndex
@@ -44,20 +46,33 @@ class IndexerOptions:
     wait_for_status: str = "green"
 
 
-class IndexerService:
-    def __init__(self, *, pages: PageReader, uow: UnitOfWork, index: SearchIndex, options: IndexerOptions) -> None:
+class WikiIndexerService:
+    def __init__(self, *, pages: PageDao, uow: UnitOfWork, index: SearchIndex, options: IndexerOptions) -> None:
         self._pages = pages
         self._uow = uow
         self._index = index
         self._options = options
 
-    async def run(self) -> IndexReport:
+    async def run(self, report: IndexReport | None = None) -> IndexReport:
+        """``report`` is filled as the run goes: a caller that passes it in still sees progress after a failure."""
         started = time.perf_counter()
-        report = IndexReport(alias=self._options.alias)
-        async with self._uow.transaction():  # holds the advisory lock; reads are short selects on one connection
-            if not await self._pages.try_lock_run():
-                raise IndexerBusyError("another indexer run is in progress")
-            await self._build(report)
+        report = report if report is not None else IndexReport(alias=self._options.alias)
+        verified = False
+        try:
+            async with self._uow.transaction():  # holds the advisory lock; reads are short selects on one connection
+                if not await self._pages.try_lock_run():
+                    raise IndexerBusyError("another indexer run is in progress")
+                await self._build(report)
+                verified = True
+        except BaseException:
+            if verified:  # built and checked, but the commit failed: the index would never be switched to
+                await self._drop_failed(report.index)
+            raise
+        await self._switch(report)
+        try:
+            report.deleted_versions = await self._delete_old_versions(report.index, report.previous)
+        except IndexerError:  # the new index already serves: cleanup is retried by the next run
+            _log.exception("old versions were not deleted; the next run retries")
         report.duration_s = time.perf_counter() - started
         return report
 
@@ -66,8 +81,7 @@ class IndexerService:
         report.previous = sorted(await self._index.alias_targets(opts.alias))
         versions = await self._versions()
         report.index = version_name(opts.alias, max(versions, default=0) + 1)
-        body = build_index_body(replace(opts.index, refresh_interval=opts.refresh_interval_during_load))
-        await self._index.create_index(report.index, body)
+        await self._index.create_index(report.index, opts.index, refresh_interval=opts.refresh_interval_during_load)
         _log.info("index created", extra={"index": report.index, "previous": report.previous})
         try:
             await self._load(report)
@@ -75,17 +89,23 @@ class IndexerService:
                 report.index, refresh_interval=opts.index.refresh_interval, wait_for_status=opts.wait_for_status
             )
             self._verify(report, await self._index.count(report.index))
+            if (version := await self._index.schema_version(report.index)) != SCHEMA_VERSION:
+                # e.g. the index was deleted during the load and auto-created by _bulk with a dynamic mapping
+                raise IndexBuildError(f"{report.index} has schema version {version}, expected {SCHEMA_VERSION}")
         except BaseException:
             await self._drop_failed(report.index)
             raise
-        # A failed or timed-out _aliases call may still have been applied: the new index is kept, not deleted.
-        await self._index.switch_alias(opts.alias, to=report.index, remove_from=report.previous)
+
+    async def _switch(self, report: IndexReport) -> None:
+        opts = self._options
+        try:
+            await self._index.switch_alias(opts.alias, to=report.index, remove_from=report.previous)
+        except AliasSwitchRejectedError:
+            await self._drop_failed(report.index)  # rejected as a whole: nothing changed, the build is useless
+            raise
+        # Timeout or lost connection propagate without cleanup: the request may have been applied.
         report.switched = True
         _log.info("alias switched", extra={"alias": opts.alias, "index": report.index, "previous": report.previous})
-        try:
-            report.deleted_versions = await self._delete_old_versions(report.index, report.previous)
-        except IndexerError:  # the new index already serves: cleanup is retried by the next run
-            _log.exception("old versions were not deleted; the next run retries")
 
     async def _load(self, report: IndexReport) -> None:
         after_id = 0
@@ -143,7 +163,8 @@ class IndexerService:
             ((v, name) for name in await self._index.list_indices(f"{alias}_v*") if (v := parse_version(alias, name))),
             reverse=True,
         )
-        older = [name for _, name in numbered if name != current]
+        current_version = parse_version(alias, current) or 0
+        older = [name for v, name in numbered if v < current_version]  # higher: another run may be building it
         ranked = [name for name in older if name in previous] + [name for name in older if name not in previous]
         doomed = ranked[self._options.keep_previous :]
         for name in doomed:
@@ -152,9 +173,10 @@ class IndexerService:
         return doomed
 
     async def _drop_failed(self, name: str) -> None:
+        # Logged first: if the process is killed during the delete, the name of the leftover is already in the log.
+        _log.warning("deleting index %s that will not serve; if this run is killed now, delete it by hand", name)
         try:
             await self._index.delete_index(name)
-            _log.warning("incomplete index deleted, alias untouched", extra={"index": name})
         except IndexerError:
             _log.exception("could not delete incomplete index %s: delete it by hand", name)
 

@@ -75,7 +75,7 @@ services:
         condition: service_completed_successfully   # indexes what the crawler stored, not a half-filled table
       elasticsearch:
         condition: service_healthy
-    restart: "no"   # one-shot: builds wiki_pages_v<N> from pages and switches the alias; rerun with `docker compose run --rm indexer`
+    restart: "no"   # one-shot: builds wiki_pages_v<N> from pages and switches the alias; rerun: `docker compose run --rm --no-deps indexer`
 
 volumes:
   pgdata:

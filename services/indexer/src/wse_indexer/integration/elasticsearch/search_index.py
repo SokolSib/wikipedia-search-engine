@@ -8,13 +8,19 @@ idempotent), and with ``raise_on_error=False`` returns every per-document failur
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from elasticsearch import ApiError, AsyncElasticsearch, NotFoundError, TransportError
 from elasticsearch.helpers import async_streaming_bulk
+from wse_contracts.index_schema import IndexOptions, build_index_body
 
-from wse_indexer.domain.errors import AliasTakenError, IndexBuildError, SearchIndexUnavailableError
+from wse_indexer.domain.errors import (
+    AliasSwitchRejectedError,
+    AliasTakenError,
+    IndexBuildError,
+    SearchIndexUnavailableError,
+)
 from wse_indexer.domain.page import BulkFailure, BulkResult, IndexDocument
 
 
@@ -25,6 +31,7 @@ class BulkOptions:
     initial_backoff_s: float = 2.0
     max_backoff_s: float = 60.0
     ready_timeout_s: int = 30
+    request_timeout_s: float = 60.0  # _bulk, settings and refresh: heavier than the common elasticsearch timeout
 
 
 class EsSearchIndex:
@@ -62,11 +69,21 @@ class EsSearchIndex:
             raise SearchIndexUnavailableError(f"cannot list indices {pattern}: {exc}") from exc
         return list(response.body)
 
-    async def create_index(self, name: str, body: dict[str, Any]) -> None:
+    async def create_index(self, name: str, options: IndexOptions, *, refresh_interval: str) -> None:
+        body = build_index_body(replace(options, refresh_interval=refresh_interval))
         try:
             await self._es.indices.create(index=name, settings=body["settings"], mappings=body["mappings"])
         except (TransportError, ApiError) as exc:
             raise SearchIndexUnavailableError(f"cannot create index {name}: {exc}") from exc
+
+    async def schema_version(self, name: str) -> int | None:
+        try:
+            response = await self._es.indices.get_mapping(index=name)
+        except (TransportError, ApiError) as exc:
+            raise SearchIndexUnavailableError(f"cannot read mapping of {name}: {exc}") from exc
+        meta = response.body.get(name, {}).get("mappings", {}).get("_meta", {})
+        version = meta.get("schema_version")
+        return int(version) if version is not None else None
 
     async def bulk_index(self, name: str, documents: Sequence[IndexDocument]) -> BulkResult:
         actions = [
@@ -82,7 +99,7 @@ class EsSearchIndex:
         failures: list[BulkFailure] = []
         try:
             async for ok, item in async_streaming_bulk(
-                self._es,
+                self._es.options(request_timeout=self._options.request_timeout_s),
                 actions,
                 chunk_size=max(len(actions), 1),
                 max_chunk_bytes=self._options.max_bytes,
@@ -102,8 +119,9 @@ class EsSearchIndex:
 
     async def finish_load(self, name: str, *, refresh_interval: str, wait_for_status: str) -> None:
         try:
-            await self._es.indices.put_settings(index=name, settings={"index": {"refresh_interval": refresh_interval}})
-            await self._es.indices.refresh(index=name)
+            heavy = self._es.options(request_timeout=self._options.request_timeout_s)
+            await heavy.indices.put_settings(index=name, settings={"index": {"refresh_interval": refresh_interval}})
+            await heavy.indices.refresh(index=name)
             timeout = self._options.ready_timeout_s
             # On timeout _cluster/health answers 408 with "timed_out": true — read it instead of raising.
             health = await self._es.options(request_timeout=timeout + 5, ignore_status=408).cluster.health(
@@ -122,12 +140,20 @@ class EsSearchIndex:
         return int(response["count"])
 
     async def switch_alias(self, alias: str, *, to: str, remove_from: Sequence[str]) -> None:
-        actions: list[dict[str, Any]] = [{"remove": {"index": old, "alias": alias}} for old in remove_from]
+        # must_exist: without it ES applies the "add" and reports a missing "remove" only in "errors" (HTTP 200),
+        # leaving the alias on two indices; with it the whole request is rejected and nothing changes.
+        actions: list[dict[str, Any]] = [
+            {"remove": {"index": old, "alias": alias, "must_exist": True}} for old in remove_from
+        ]
         actions.append({"add": {"index": to, "alias": alias}})
         try:
-            await self._es.indices.update_aliases(actions=actions)
-        except (TransportError, ApiError) as exc:
-            raise SearchIndexUnavailableError(f"cannot switch alias {alias} to {to}: {exc}") from exc
+            response = await self._es.indices.update_aliases(actions=actions)
+        except ApiError as exc:  # an answer: the atomic request was not applied
+            raise AliasSwitchRejectedError(f"alias {alias} was not switched to {to}: {exc}") from exc
+        except TransportError as exc:  # no answer: it may or may not have been applied
+            raise SearchIndexUnavailableError(f"switch of alias {alias} to {to} has unknown outcome: {exc}") from exc
+        if response.body.get("errors"):
+            raise SearchIndexUnavailableError(f"alias {alias} switch reported errors: {response.body}")
 
     async def delete_index(self, name: str) -> None:
         try:

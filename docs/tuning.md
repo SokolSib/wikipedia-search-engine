@@ -80,6 +80,7 @@ Env: `INDEXER__<SECTION>__<KEY>`. Значения go 2 утверждены в�
 | `bulk.max_retries` / `initial_backoff_s` / `max_backoff_s` | 3 / 2 / 60 | 0–10 / 0.1–30 / 1–600 | run | ретраи только `429` (back-pressure ES) | ✅ |
 | `bulk.max_failed_docs` | 0 | ≥ 0 | run | больше ошибок — новый индекс удаляется, алиас не трогается | ✅ |
 | `bulk.refresh_interval_during_load` | `-1` | как `refresh_interval` | run | без refresh во время заливки | ✅ |
+| `bulk.request_timeout_s` | `60` | (0; 600] | run | таймаут `_bulk`, смены настроек и `refresh`; лёгкие вызовы — `elasticsearch.request_timeout_s` | ✅ |
 | `read.batch_size` | 100 | 1–10 000 | run | страниц из PG за раз (HTML в памяти) | ✅ |
 | `body.content_selector` | `#mw-content-text` | CSS | reindex | откуда брать body (статья без меню и подвала) | ✅ |
 | `body.exclude_selectors` | `script, style` | список CSS | reindex | что вырезать; вариант «служебное» (сноски, литература, навбоксы — `.mw-editsection, sup.reference, .mw-cite-backlink, .mw-references-wrap, .reflist, .refbegin, .navbox, .sidebar, .navigation-not-searchable, .hatnote, .portalbox, .metadata, .ambox, .side-box, .sistersitebox, .noprint, .authority-control, .printfooter, .shortdescription, .catlinks`) 🔬 | ✅ |

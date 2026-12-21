@@ -16,7 +16,8 @@ import pytest
 from elasticsearch import AsyncElasticsearch, Elasticsearch
 from fakes import html
 from wse_common.db import make_conninfo
-from wse_indexer.domain.errors import AliasTakenError, IndexBuildError, IndexerBusyError
+from wse_contracts.index_schema import SCHEMA_VERSION, IndexOptions
+from wse_indexer.domain.errors import AliasSwitchRejectedError, AliasTakenError, IndexBuildError, IndexerBusyError
 from wse_indexer.domain.page import IndexDocument
 from wse_indexer.domain.report import IndexReport
 from wse_indexer.host.container import build_container
@@ -201,10 +202,12 @@ async def es_index(harness_settings: SettingsModel, es_sync: Elasticsearch, alia
         await client.close()
 
 
-async def test_per_document_bulk_errors_are_returned_not_lost(es_index: EsSearchIndex, alias: str) -> None:
+async def test_per_document_bulk_errors_are_returned_not_lost(
+    es_index: EsSearchIndex, es_sync: Elasticsearch, alias: str
+) -> None:
     name = f"{alias}_v1"
-    await es_index.create_index(
-        name, {"settings": {"number_of_replicas": 0}, "mappings": {"properties": {"url": {"type": "long"}}}}
+    es_sync.indices.create(
+        index=name, settings={"number_of_replicas": 0}, mappings={"properties": {"url": {"type": "long"}}}
     )
     documents = [IndexDocument(1, "123", "Ok", "b"), IndexDocument(2, "not-a-number", "Bad", "b")]
 
@@ -224,3 +227,26 @@ async def test_index_not_ready_in_time_is_a_failed_build(settings: IndexerSettin
         await run(settings.model_copy(update={"index": index}))
 
     assert not es_sync.indices.exists(index=f"{settings.index.alias}_v1")  # incomplete index deleted
+
+
+async def test_switch_is_rejected_as_a_whole_when_the_alias_moved(
+    es_index: EsSearchIndex, es_sync: Elasticsearch, alias: str
+) -> None:
+    for name in (f"{alias}_v1", f"{alias}_v2", f"{alias}_manual"):
+        es_sync.indices.create(index=name, settings={"number_of_replicas": 0})
+    es_sync.indices.put_alias(index=f"{alias}_manual", name=alias)  # moved by hand; the run still expects v1
+
+    with pytest.raises(AliasSwitchRejectedError):
+        await es_index.switch_alias(alias, to=f"{alias}_v2", remove_from=[f"{alias}_v1"])
+
+    assert list(es_sync.indices.get_alias(name=alias).body) == [f"{alias}_manual"]  # not on two indices
+
+
+async def test_schema_version_tells_a_built_index_from_an_auto_created_one(
+    es_index: EsSearchIndex, es_sync: Elasticsearch, alias: str
+) -> None:
+    await es_index.create_index(f"{alias}_v1", IndexOptions(replicas=0), refresh_interval="-1")
+    es_sync.index(index=f"{alias}_v2", id="1", document={"title": "x"})  # _bulk into a deleted index does this
+
+    assert await es_index.schema_version(f"{alias}_v1") == SCHEMA_VERSION
+    assert await es_index.schema_version(f"{alias}_v2") is None

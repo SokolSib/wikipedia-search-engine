@@ -78,7 +78,7 @@ Compose публикует порты 5432 и 9200 — те же, что у ло
 ```bash
 uv run poe check          # lock, ruff, mypy --strict, import-linter, unit, integration — как в CI
 uv run poe unit           # без инфраструктуры
-uv run poe integration    # PostgreSQL (PG_PASSWORD); каждый тест — в своей одноразовой БД
+uv run poe integration    # PostgreSQL + Elasticsearch (PG_PASSWORD); каждый тест — в своей одноразовой БД
 ```
 
 CI (GitHub Actions): статические проверки, unit + integration с PostgreSQL и Elasticsearch в service containers,

@@ -16,8 +16,8 @@ from wse_common.db import DbExecutor
 from wse_contracts.index_schema import IndexOptions
 
 from wse_indexer.business.index.html_extractor import ExtractionRules
-from wse_indexer.business.index.indexer_service import IndexerOptions, IndexerService
-from wse_indexer.data_access.postgres.page_reader import PgPageReader
+from wse_indexer.business.index.indexer_service import IndexerOptions, WikiIndexerService
+from wse_indexer.data_access.postgres.page_dao import PgPageDao
 from wse_indexer.host.settings import IndexerSettings
 from wse_indexer.integration.elasticsearch.search_index import BulkOptions, EsSearchIndex
 
@@ -27,7 +27,7 @@ _log = logging.getLogger(__name__)
 
 @dataclass(frozen=True, slots=True)
 class Container:
-    indexer: IndexerService
+    indexer: WikiIndexerService
     search_index: EsSearchIndex
 
 
@@ -80,11 +80,12 @@ async def build_container(settings: IndexerSettings) -> AsyncIterator[Container]
                 initial_backoff_s=settings.bulk.initial_backoff_s,
                 max_backoff_s=settings.bulk.max_backoff_s,
                 ready_timeout_s=settings.index.ready_timeout_s,
+                request_timeout_s=settings.bulk.request_timeout_s,
             ),
         )
         version = await search_index.ping()  # warmup: ES
         _log.info("elasticsearch reachable", extra={"version": version})
-        indexer = IndexerService(
-            pages=PgPageReader(executor), uow=executor, index=search_index, options=indexer_options(settings)
+        indexer = WikiIndexerService(
+            pages=PgPageDao(executor), uow=executor, index=search_index, options=indexer_options(settings)
         )
         yield Container(indexer=indexer, search_index=search_index)

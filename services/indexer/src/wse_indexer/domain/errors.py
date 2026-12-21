@@ -16,7 +16,11 @@ class AliasTakenError(IndexerError):
 
 
 class IndexBuildError(IndexerError):
-    """The new index is incomplete (bulk failures, count mismatch, not ready): it is deleted, the alias is untouched."""
+    """The new index is incomplete (bulk failures, count mismatch, not ready, schema lost): it is deleted, the alias is untouched."""
+
+
+class AliasSwitchRejectedError(IndexerError):
+    """Elasticsearch rejected the atomic alias switch (e.g. the alias moved since the run started): nothing changed."""
 
 
 class SearchIndexUnavailableError(IndexerError):

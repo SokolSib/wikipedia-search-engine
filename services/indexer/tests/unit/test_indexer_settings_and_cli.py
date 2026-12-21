@@ -2,10 +2,15 @@
 
 from __future__ import annotations
 
+import asyncio
+import json
 from pathlib import Path
 
+import psycopg
 import pytest
 from wse_contracts.index_schema import ALIAS, Analyzer
+from wse_indexer.domain.errors import IndexBuildError
+from wse_indexer.domain.report import IndexReport
 from wse_indexer.host import cli
 from wse_indexer.host.container import indexer_options
 from wse_indexer.host.settings import SERVICE_NAME, IndexerSettings
@@ -64,3 +69,48 @@ def test_cli_exits_2_on_configuration_error(
 
     assert cli.main([]) == 2
     assert "bulk.batch_docs" in capsys.readouterr().err
+
+
+def run_cli(monkeypatch: pytest.MonkeyPatch, outcome: BaseException | None, *, switched: bool = False) -> int:
+    """``cli.main`` with the run replaced: it fills the report like the service does, then ends with ``outcome``."""
+    monkeypatch.setenv("WSE_CONFIG_DIR", str(CONFIG_DIR))
+    monkeypatch.setenv("PG_PASSWORD", "placeholder")
+
+    async def fake_index(settings: IndexerSettings, report: IndexReport) -> None:
+        report.index, report.indexed, report.switched = "wiki_pages_v1", 3, switched
+        if outcome is not None:
+            raise outcome
+
+    monkeypatch.setattr(cli, "index", fake_index)
+    return cli.main([])
+
+
+def test_cli_success_exits_0_and_prints_the_json_report(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert run_cli(monkeypatch, None, switched=True) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["index"] == "wiki_pages_v1" and report["indexed"] == 3 and report["switched"] is True
+
+
+@pytest.mark.parametrize(
+    ("outcome", "code"),
+    [
+        (IndexBuildError("1 documents failed"), 1),
+        (psycopg.OperationalError("connection refused"), 1),
+        (KeyboardInterrupt(), cli.EXIT_INTERRUPTED),
+        (asyncio.CancelledError(), cli.EXIT_INTERRUPTED),
+    ],
+)
+def test_cli_failures_exit_with_their_code_and_print_no_report(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], outcome: BaseException, code: int
+) -> None:
+    assert run_cli(monkeypatch, outcome) == code
+    assert capsys.readouterr().out == ""
+
+
+def test_cli_interrupt_after_the_switch_says_the_new_index_serves(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert run_cli(monkeypatch, KeyboardInterrupt(), switched=True) == cli.EXIT_INTERRUPTED
+    assert "after the alias switch: wiki_pages_v1 serves" in capsys.readouterr().err  # JSON log on stderr

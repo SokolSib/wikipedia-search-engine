@@ -23,6 +23,7 @@ bulk:
   max_backoff_s: 60
   max_failed_docs: 0           # more failures -> the new index is deleted, the alias stays
   refresh_interval_during_load: "-1"
+  request_timeout_s: 60        # _bulk, settings, refresh; elasticsearch.request_timeout_s (10) stays for light calls
 
 read:
   batch_size: 100              # pages read from PostgreSQL at once (HTML in memory)

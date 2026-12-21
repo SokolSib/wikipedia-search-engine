@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import replace
 from typing import Any
 
@@ -9,10 +10,16 @@ import pytest
 from fakes import FakeIndex, FakePages, FakeUow
 from wse_contracts.index_schema import IndexOptions
 from wse_indexer.business.index.html_extractor import ExtractionRules
-from wse_indexer.business.index.indexer_service import IndexerOptions, IndexerService
-from wse_indexer.domain.errors import IndexBuildError, IndexerBusyError
+from wse_indexer.business.index.indexer_service import IndexerOptions, WikiIndexerService
+from wse_indexer.domain.errors import (
+    AliasSwitchRejectedError,
+    AliasTakenError,
+    IndexBuildError,
+    IndexerBusyError,
+    SearchIndexUnavailableError,
+)
 from wse_indexer.domain.page import SourcePage
-from wse_indexer.domain.report import SkipReason
+from wse_indexer.domain.report import IndexReport, SkipReason
 
 ALIAS = "wiki_pages"
 
@@ -24,8 +31,8 @@ def options(**changes: Any) -> IndexerOptions:
     return replace(base, **changes)
 
 
-def service(pages: FakePages, index: FakeIndex, **changes: Any) -> IndexerService:
-    return IndexerService(pages=pages, uow=FakeUow(), index=index, options=options(**changes))
+def service(pages: FakePages, index: FakeIndex, **changes: Any) -> WikiIndexerService:
+    return WikiIndexerService(pages=pages, uow=FakeUow(), index=index, options=options(**changes))
 
 
 def corpus(n: int = 5) -> FakePages:
@@ -207,3 +214,95 @@ async def test_failed_cleanup_after_the_switch_is_only_a_warning() -> None:
     report = await service(pages, index, keep_previous=0).run()
 
     assert report.switched and index.aliases[ALIAS] == ["wiki_pages_v2"] and report.deleted_versions == []
+
+
+async def test_cancellation_during_the_load_deletes_the_new_index() -> None:
+    pages, index = corpus(), FakeIndex()
+    await service(pages, index).run()
+    index.bulk_error = asyncio.CancelledError()  # Ctrl+C / SIGTERM cancels the run task mid-load
+
+    with pytest.raises(asyncio.CancelledError):
+        await service(pages, index).run()
+
+    assert sorted(index.indices) == ["wiki_pages_v1"] and index.aliases[ALIAS] == ["wiki_pages_v1"]
+
+
+async def test_alias_name_taken_by_an_index_stops_before_creating_anything() -> None:
+    index = FakeIndex(concrete={ALIAS})
+
+    with pytest.raises(AliasTakenError):
+        await service(corpus(), index).run()
+
+    assert index.indices == {}
+
+
+async def test_rejected_switch_deletes_the_new_index_and_leaves_the_alias() -> None:
+    pages, index = corpus(), FakeIndex()
+    await service(pages, index).run()
+    real_switch = index.switch_alias
+
+    async def alias_moved_by_hand_during_the_run(alias: str, *, to: str, remove_from: Any) -> None:
+        index.indices["manual"] = {}
+        index.aliases[ALIAS] = ["manual"]
+        await real_switch(alias, to=to, remove_from=remove_from)
+
+    index.switch_alias = alias_moved_by_hand_during_the_run  # type: ignore[method-assign]
+    with pytest.raises(AliasSwitchRejectedError):
+        await service(pages, index).run()
+
+    assert index.aliases[ALIAS] == ["manual"]  # never on two indices
+    assert "wiki_pages_v2" not in index.indices
+
+
+async def test_switch_with_unknown_outcome_keeps_the_new_index() -> None:
+    index = FakeIndex(switch_error=SearchIndexUnavailableError("read timed out"))
+
+    with pytest.raises(SearchIndexUnavailableError):
+        await service(corpus(), index).run()
+
+    assert "wiki_pages_v1" in index.indices  # the request may have been applied: never delete what may serve
+
+
+async def test_commit_failure_deletes_the_verified_index_before_any_switch() -> None:
+    uow, index = FakeUow(commit_error=OSError("connection lost")), FakeIndex()
+    indexer = WikiIndexerService(pages=corpus(), uow=uow, index=index, options=options())
+
+    with pytest.raises(OSError, match="connection lost"):
+        await indexer.run()
+
+    assert index.indices == {} and ALIAS not in index.aliases
+
+
+async def test_index_without_the_schema_is_not_switched_to() -> None:
+    index = FakeIndex(schema={"wiki_pages_v1": None})  # deleted mid-load and auto-created by _bulk
+
+    with pytest.raises(IndexBuildError, match="schema version None"):
+        await service(corpus(), index).run()
+
+    assert index.indices == {} and ALIAS not in index.aliases
+
+
+async def test_cleanup_never_deletes_a_version_newer_than_the_new_one() -> None:
+    pages, index = corpus(), FakeIndex()
+    await service(pages, index, keep_previous=0).run()
+    indexer = service(pages, index, keep_previous=0)
+    real_switch = index.switch_alias
+
+    async def switch_while_another_run_builds_v3(alias: str, *, to: str, remove_from: Any) -> None:
+        index.indices["wiki_pages_v3"] = {}
+        await real_switch(alias, to=to, remove_from=remove_from)
+
+    index.switch_alias = switch_while_another_run_builds_v3  # type: ignore[method-assign]
+    report = await indexer.run()
+
+    assert report.deleted_versions == ["wiki_pages_v1"] and "wiki_pages_v3" in index.indices
+
+
+async def test_report_passed_in_is_filled_even_when_the_run_fails() -> None:
+    index = FakeIndex(fail_ids={1})
+    report = IndexReport(alias=ALIAS)
+
+    with pytest.raises(IndexBuildError):
+        await service(corpus(), index).run(report)
+
+    assert report.index == "wiki_pages_v1" and not report.switched and report.read == 3

@@ -118,14 +118,23 @@ def test_bare_h2_sections_are_cut_too() -> None:
     assert extract(html, rules).body == "Intro. Other Kept."
 
 
-@pytest.mark.parametrize(("limit", "expected"), [(0, "one two three"), (9, "one two"), (100, "one two three")])
+@pytest.mark.parametrize(
+    ("limit", "expected"), [(0, "one two three"), (7, "one two"), (9, "one two"), (100, "one two three")]
+)
 def test_max_chars_cuts_on_a_word_boundary(limit: int, expected: str) -> None:
     assert extract(page("<p>one two three</p>"), ExtractionRules(max_chars=limit)).body == expected
 
 
 @pytest.mark.parametrize(
     ("raw", "clean"),
-    [(" a \n b\t", "a b"), ("Elastic .", "Elastic."), ("( x ) , y ; z !", "(x), y; z!"), ("[ 1 ]", "[1]")],
+    [
+        (" a \n b\t", "a b"),
+        ("Elastic .", "Elastic."),
+        ("( x ) , y ; z !", "(x), y; z!"),
+        ("[ 1 ]", "[1]"),
+        ("the legacy .NET Framework", "the legacy .NET Framework"),  # a mark starting a word keeps its space
+        ("files .java and .", "files .java and."),
+    ],
 )
 def test_normalize_text(raw: str, clean: str) -> None:
     assert normalize_text(raw) == clean

@@ -1,11 +1,13 @@
 """``python -m wse_indexer`` — one indexer run (one-shot container in docker compose).
 
-Exit codes: 0 — new index built and the alias switched (a failed cleanup of old versions is only a warning);
-1 — the run failed before the switch (PostgreSQL or Elasticsearch unreachable, another run in progress, documents
-failed, nothing to index, alias name taken by an index): the alias still points at the previous version and the
-incomplete index is deleted — except when the alias switch itself failed: then the new index is kept, because the
-request may have been applied (check ``GET _alias/wiki_pages``); 2 — configuration error; 130 — interrupted
-(Ctrl+C / SIGTERM): the incomplete index is deleted.
+Exit codes:
+0 — new index built and the alias switched (a failed cleanup of old versions is only a warning); JSON report on stdout.
+1 — the run failed (PostgreSQL or Elasticsearch unreachable, another run in progress, documents failed, nothing to
+    index, alias name taken by an index, the switch rejected): the alias still points at the previous version and the
+    new index is deleted. Exception: the ``_aliases`` request got no answer — its outcome is unknown, the new index is
+    kept; check ``GET _alias/<alias>``.
+2 — configuration error.
+130 — interrupted (Ctrl+C / SIGTERM): before the switch the new index is deleted; the log says whether it switched.
 """
 
 from __future__ import annotations
@@ -48,8 +50,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     configure_logging(settings.logging)
     log_snapshot(_log, loaded)
 
+    report = IndexReport(alias=settings.index.alias)
     try:
-        report = run(index(settings))
+        run(index(settings, report))
     except IndexerError as exc:
         _log.error("indexing failed: %s", exc)
         return 1
@@ -57,16 +60,20 @@ def main(argv: Sequence[str] | None = None) -> int:
         _log.exception("cannot reach PostgreSQL")
         return 1
     except KeyboardInterrupt, asyncio.CancelledError:
-        _log.warning("interrupted: the alias still points at the previous index")
+        if report.switched:
+            _log.warning("interrupted after the alias switch: %s serves, old versions may remain", report.index)
+        else:
+            _log.warning("interrupted: the alias still points at the previous index")
         return EXIT_INTERRUPTED
     print(json.dumps(report.summary(), ensure_ascii=False, indent=2))
     return 0
 
 
-async def index(settings: IndexerSettings) -> IndexReport:
+async def index(settings: IndexerSettings, report: IndexReport) -> None:
+    """Fills ``report`` in place, so an interrupted run can still tell whether the alias was switched."""
     _cancel_on_sigterm()
     async with build_container(settings) as container:
-        return await container.indexer.run()
+        await container.indexer.run(report)
 
 
 def _cancel_on_sigterm() -> None:

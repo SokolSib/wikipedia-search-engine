@@ -186,7 +186,10 @@ layers = ["host", "business", "data_access | integration", "domain"]
 name = "indexer: business sees only abstractions"
 type = "forbidden"
 source_modules = ["wse_indexer.business"]
-forbidden_modules = ["wse_indexer.data_access.postgres", "wse_indexer.integration.elasticsearch", "elasticsearch", "psycopg"]
+forbidden_modules = [
+    "wse_indexer.data_access.postgres", "wse_indexer.integration.elasticsearch",
+    "elasticsearch", "elastic_transport", "aiohttp", "psycopg", "psycopg_pool", "wse_common.db.executor",
+]
 
 [[tool.importlinter.contracts]]
 name = "indexer: domain is infrastructure-free"

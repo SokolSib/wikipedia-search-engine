@@ -1,4 +1,4 @@
-"""``PageReader`` on PostgreSQL: SQL from ``scripts/``, executed by the shared ``DbExecutor`` (no commit here)."""
+"""``PageDao`` on PostgreSQL: SQL from ``scripts/``, executed by the shared ``DbExecutor`` (no commit here)."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from wse_indexer.domain.page import SourcePage
 _SCRIPTS = SqlScriptReader(__package__ or __name__)
 
 
-class PgPageReader:
+class PgPageDao:
     def __init__(self, executor: DbExecutor) -> None:
         self._db = executor
 

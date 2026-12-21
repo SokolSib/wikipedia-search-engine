@@ -18,7 +18,8 @@ TITLE_SELECTOR = "h1#firstHeading"
 # MediaWiki 1.44+: <div class="mw-heading mw-heading2"><h2 id="See_also">See also</h2>…</div>; older HTML: a bare <h2>.
 _SECTION_HEADINGS = "div.mw-heading2, h2"
 _SPACES = re.compile(r"\s+")
-_SPACE_BEFORE = re.compile(r" ([.,;:!?)\]}])")
+# Only when the mark ends a word: "by Elastic ." -> "by Elastic.", but "legacy .NET" keeps its space.
+_SPACE_BEFORE = re.compile(r" ([.,;:!?)\]}])(?=\s|$)")
 _SPACE_AFTER = re.compile(r"([(\[{]) ")
 
 
@@ -60,7 +61,7 @@ def extract_body(tree: LexborHTMLParser, rules: ExtractionRules) -> str | None:
 
 
 def normalize_text(text: str) -> str:
-    """One line: whitespace runs -> one space; no space before ``.,;:!?)]}`` or after ``([{``."""
+    """One line: whitespace runs -> one space; no space before ``.,;:!?)]}`` ending a word, none after ``([{``."""
     line = _SPACES.sub(" ", text).strip()
     return _SPACE_AFTER.sub(r"\1", _SPACE_BEFORE.sub(r"\1", line))
 
@@ -114,6 +115,8 @@ def _is_section_heading(node: LexborNode) -> bool:
 def _truncate(text: str, max_chars: int) -> str:
     if not max_chars or len(text) <= max_chars:
         return text
+    if text[max_chars] == " ":
+        return text[:max_chars]
     cut = text[:max_chars]
     space = cut.rfind(" ")
     return cut[:space] if space > 0 else cut

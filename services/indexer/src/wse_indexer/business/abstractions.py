@@ -8,5 +8,5 @@ from typing import Protocol
 from wse_indexer.domain.report import IndexReport
 
 
-class Indexer(Protocol):
-    async def run(self) -> IndexReport: ...
+class IndexerService(Protocol):
+    async def run(self, report: IndexReport | None = None) -> IndexReport: ...

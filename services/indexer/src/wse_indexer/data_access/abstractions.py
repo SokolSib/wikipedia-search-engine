@@ -7,7 +7,7 @@ from typing import Protocol
 from wse_indexer.domain.page import SourcePage
 
 
-class PageReader(Protocol):
+class PageDao(Protocol):
     async def try_lock_run(self) -> bool:
         """Transaction-level advisory lock of the indexer: ``False`` if another run holds it."""
         ...

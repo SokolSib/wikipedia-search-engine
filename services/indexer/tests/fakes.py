@@ -4,11 +4,12 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from fnmatch import fnmatch
 from typing import Any
 
-from wse_indexer.domain.errors import SearchIndexUnavailableError
+from wse_contracts.index_schema import SCHEMA_VERSION, IndexOptions, build_index_body
+from wse_indexer.domain.errors import AliasSwitchRejectedError, AliasTakenError, SearchIndexUnavailableError
 from wse_indexer.domain.page import BulkFailure, BulkResult, IndexDocument, SourcePage
 
 
@@ -40,11 +41,14 @@ class FakePages:
 @dataclass
 class FakeUow:
     transactions: int = 0
+    commit_error: BaseException | None = None
 
     @asynccontextmanager
     async def transaction(self) -> AsyncIterator[None]:
         self.transactions += 1
         yield
+        if self.commit_error is not None:
+            raise self.commit_error
 
 
 @dataclass
@@ -57,19 +61,31 @@ class FakeIndex:
     bulk_calls: list[int] = field(default_factory=list)
     finished: list[tuple[str, str, str]] = field(default_factory=list)
     fail_delete: bool = False
+    concrete: set[str] = field(default_factory=set)  # indices created by hand under the alias name
+    refreshed: set[str] = field(default_factory=set)  # like ES with refresh -1: count sees nothing before refresh
+    bulk_error: BaseException | None = None  # raised by the next bulk_index (e.g. CancelledError for Ctrl+C)
+    switch_error: BaseException | None = None
+    schema: dict[str, int | None] = field(default_factory=dict)  # overrides _meta.schema_version per index
 
     async def alias_targets(self, alias: str) -> list[str]:
+        if alias in self.concrete:
+            raise AliasTakenError(f"'{alias}' is a concrete index")
         return list(self.aliases.get(alias, []))
 
     async def list_indices(self, pattern: str) -> list[str]:
         return [name for name in self.indices if fnmatch(name, pattern)]
 
-    async def create_index(self, name: str, body: dict[str, Any]) -> None:
+    async def create_index(self, name: str, options: IndexOptions, *, refresh_interval: str) -> None:
         assert name not in self.indices
         self.indices[name] = {}
-        self.bodies[name] = body
+        self.bodies[name] = build_index_body(replace(options, refresh_interval=refresh_interval))
+
+    async def schema_version(self, name: str) -> int | None:
+        return self.schema.get(name, SCHEMA_VERSION)
 
     async def bulk_index(self, name: str, documents: Sequence[IndexDocument]) -> BulkResult:
+        if self.bulk_error is not None:
+            raise self.bulk_error
         self.bulk_calls.append(len(documents))
         failures = tuple(BulkFailure(d.id, "mapper_parsing_exception") for d in documents if d.id in self.fail_ids)
         for doc in documents:
@@ -79,13 +95,18 @@ class FakeIndex:
 
     async def finish_load(self, name: str, *, refresh_interval: str, wait_for_status: str) -> None:
         self.finished.append((name, refresh_interval, wait_for_status))
+        self.refreshed.add(name)
 
     async def count(self, name: str) -> int:
-        return len(self.indices[name]) + self.count_offset
+        return (len(self.indices[name]) if name in self.refreshed else 0) + self.count_offset
 
     async def switch_alias(self, alias: str, *, to: str, remove_from: Sequence[str]) -> None:
-        targets = [t for t in self.aliases.get(alias, []) if t not in remove_from]
-        self.aliases[alias] = [*targets, to]
+        if self.switch_error is not None:
+            raise self.switch_error
+        targets = self.aliases.get(alias, [])
+        if missing := [old for old in remove_from if old not in targets]:  # ES with must_exist: all or nothing
+            raise AliasSwitchRejectedError(f"aliases [{alias}] missing on {missing}")
+        self.aliases[alias] = [*(t for t in targets if t not in remove_from), to]
 
     async def delete_index(self, name: str) -> None:
         if self.fail_delete:

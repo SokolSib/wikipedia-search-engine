@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# Indexer: one-shot container, runs after the migrations (course HW "Indexer").
+# Indexer: one-shot container, runs after the crawler has finished (course HW "Indexer").
 # Build context: repository root (uv workspace). docker compose build indexer
 
 FROM ghcr.io/astral-sh/uv:0.14 AS uv
