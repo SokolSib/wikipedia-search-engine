@@ -1,0 +1,18 @@
+[project]
+name = "wse-eval"
+version = "0.1.0"
+description = "Search quality evaluation: golden query set, nDCG@K / MRR / Recall@K / Precision@K and latency via the search-api HTTP API"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.14,<3.15"
+dependencies = [
+    "httpx>=0.28,<0.29",
+    "pyyaml>=6.0,<7",
+]
+
+[project.scripts]
+wse-eval = "wse_eval.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.14.0,<0.15"]
+build-backend = "uv_build"

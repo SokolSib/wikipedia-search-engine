@@ -13,6 +13,8 @@ dependencies = [
     "wse-pages-migrations",
     "wse-crawler",
     "wse-indexer",
+    "wse-search-api",
+    "wse-eval",
 ]
 
 [dependency-groups]
@@ -24,13 +26,14 @@ dev = [
     "import-linter>=2.18,<3",
     "poethepoet>=0.40",
     "types-pyyaml>=6.0",
+    "httpx2>=2.18.1",
 ]
 
 [tool.uv]
 package = false
 
 [tool.uv.workspace]
-members = ["libs/*", "db/*", "services/*"]
+members = ["libs/*", "db/*", "services/*", "eval"]
 
 [tool.uv.sources]
 wse-settings = { workspace = true }
@@ -39,6 +42,8 @@ wse-contracts = { workspace = true }
 wse-pages-migrations = { workspace = true }
 wse-crawler = { workspace = true }
 wse-indexer = { workspace = true }
+wse-search-api = { workspace = true }
+wse-eval = { workspace = true }
 
 # ---------------------------------------------------------------- tasks (D9)
 # `uv run poe check` runs exactly what CI runs.
@@ -91,7 +96,7 @@ ignore = [
 python_version = "3.14"
 strict = true
 plugins = ["pydantic.mypy"]
-files = ["libs", "db", "services", "tests", "conftest.py"]
+files = ["libs", "db", "services", "eval", "tests", "conftest.py"]
 explicit_package_bases = true
 mypy_path = [
     "libs/settings/src",
@@ -103,6 +108,9 @@ mypy_path = [
     "services/crawler/tests",
     "services/indexer/src",
     "services/indexer/tests",
+    "services/search_api/src",
+    "services/search_api/tests",
+    "eval/src",
 ]
 exclude = ['/build/', '/\.venv/']
 warn_unreachable = true
@@ -115,9 +123,9 @@ warn_required_dynamic_aliases = true
 # ---------------------------------------------------------------- pytest
 [tool.pytest.ini_options]
 minversion = "9.0"
-testpaths = ["tests", "libs", "db", "services"]
+testpaths = ["tests", "libs", "db", "services", "eval"]
 # Test helpers shared by unit and integration tests (plain modules: one conftest.py per repository, see AGENTS.md).
-pythonpath = ["db/wse_pages_migrations/tests", "services/crawler/tests", "services/indexer/tests"]
+pythonpath = ["db/wse_pages_migrations/tests", "services/crawler/tests", "services/indexer/tests", "services/search_api/tests"]
 addopts = ["--strict-markers", "--strict-config", "--import-mode=importlib", "-ra"]
 markers = [
     "unit: pure logic, no network or infrastructure",
@@ -131,14 +139,16 @@ filterwarnings = ["error"]
 
 # ---------------------------------------------------------------- import-linter (architecture.md §1)
 [tool.importlinter]
-root_packages = ["wse_settings", "wse_common", "wse_contracts", "wse_pages_migrations", "wse_crawler", "wse_indexer"]
+root_packages = [
+    "wse_settings", "wse_common", "wse_contracts", "wse_pages_migrations", "wse_crawler", "wse_indexer", "wse_search_api", "wse_eval",
+]
 include_external_packages = true
 
 [[tool.importlinter.contracts]]
 name = "Shared libraries do not depend on applications"
 type = "forbidden"
 source_modules = ["wse_settings", "wse_common", "wse_contracts"]
-forbidden_modules = ["wse_pages_migrations", "wse_crawler", "wse_indexer"]
+forbidden_modules = ["wse_pages_migrations", "wse_crawler", "wse_indexer", "wse_search_api", "wse_eval"]
 
 [[tool.importlinter.contracts]]
 name = "Contracts are pure: no shared runtime libraries"
@@ -208,6 +218,50 @@ name = "Applications are independent: crawler does not use the indexer"
 type = "forbidden"
 source_modules = ["wse_crawler"]
 forbidden_modules = ["wse_indexer"]
+
+[[tool.importlinter.contracts]]
+name = "search-api: layers"
+type = "layers"
+containers = ["wse_search_api"]
+layers = ["host", "api", "business", "integration", "domain"]
+
+[[tool.importlinter.contracts]]
+name = "search-api: business sees only abstractions"
+type = "forbidden"
+source_modules = ["wse_search_api.business"]
+forbidden_modules = ["wse_search_api.integration.elasticsearch", "elasticsearch", "elastic_transport", "aiohttp", "fastapi"]
+
+[[tool.importlinter.contracts]]
+name = "search-api: api does not reach implementations"
+type = "forbidden"
+source_modules = ["wse_search_api.api"]
+forbidden_modules = ["wse_search_api.integration.elasticsearch", "wse_search_api.business.search", "elasticsearch", "elastic_transport"]
+
+[[tool.importlinter.contracts]]
+name = "search-api: domain is infrastructure-free"
+type = "forbidden"
+source_modules = ["wse_search_api.domain"]
+forbidden_modules = ["psycopg", "psycopg_pool", "elasticsearch", "elastic_transport", "aiohttp", "fastapi", "pydantic", "uvicorn", "yaml", "grpc", "httpx", "wse_common"]
+
+[[tool.importlinter.contracts]]
+name = "Applications are independent: search-api uses no other application"
+type = "forbidden"
+source_modules = ["wse_search_api"]
+forbidden_modules = ["wse_pages_migrations", "wse_crawler", "wse_indexer", "wse_eval", "psycopg"]
+
+[[tool.importlinter.contracts]]
+name = "Other applications do not use search-api"
+type = "forbidden"
+source_modules = ["wse_pages_migrations", "wse_crawler", "wse_indexer"]
+forbidden_modules = ["wse_search_api"]
+
+[[tool.importlinter.contracts]]
+name = "eval talks to search-api over HTTP only"
+type = "forbidden"
+source_modules = ["wse_eval"]
+forbidden_modules = [
+    "wse_search_api", "wse_indexer", "wse_crawler", "wse_pages_migrations", "wse_common", "wse_settings", "elasticsearch",
+]
 
 # Template for every service (added in its stage, see AGENTS.md):
 #
