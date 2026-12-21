@@ -296,6 +296,50 @@
   (без IPv6 и `unix:`); `server.max_text_chars` сервиса не сверяется с `embedding.max_chars` indexer (20 000 против
   1 500). Мягкая остановка: health NOT_SERVING видят только потоки `Watch`, `Check` получает UNAVAILABLE.
 
+## go 5 — Vector Search (+ гибрид)
+
+Анализ и выбор владельца — артефакт сессии `go-5/analysis.md` §5а (вне репозитория).
+
+### D42. `/semantic` — ровно ДЗ (D-go5-1 A, D-go5-2 A, D-go5-3 A, D-go5-7 A)
+- `GET /semantic?q&k` → вектор запроса по gRPC → top-level `knn {field: embedding, query_vector, k, num_candidates}`,
+  `size = k` → `{"hits":[{title,url,score}]}`. Полей `total/from/size` нет: у kNN нет пагинации, `total` = `k`.
+- `score` — `_score` ES как есть: для `cosine` это `(1 + cos) / 2`, 0…1 (пример ДЗ `0.93` — в этой шкале).
+- `k` — 1…50, по умолчанию 10 (пример ДЗ); `num_candidates = min(10 000, max(100, 10·k))` — пример ДЗ (k 10 → 100).
+  На 100 документах (1 шард) `num_candidates ≥ 100` — это полный перебор, разница видна только в задержке.
+- Порог сходства `knn.similarity` выключен (ДЗ — всегда top-k), параметр есть; задаётся сырым cosine −1…1 (так у ES).
+- Проверки `q` — те же, что у `/search` (общая `business/search/validation.py`); `num_candidates < k` отсекается 422
+  до ES (ES ответил бы 400).
+
+### D43. Общий gRPC-клиент embedding в `wse_contracts` (D-go5-4 B)
+- `wse_contracts.embedding.client`: `open_channel` (лимиты сообщения, reconnect 1→5 с), `EmbeddingServiceClient`
+  (`wait_ready`, `embed` с дедлайном, без ретраев) и ошибки контракта `EmbeddingServiceUnavailableError` (UNAVAILABLE,
+  CANCELLED, RESOURCE_EXHAUSTED, не готов) → `EmbeddingServiceTimeoutError` (DEADLINE_EXCEEDED),
+  `EmbeddingServiceRejectedError` (прочие коды) — как `*-shared` ApiClient команды (`architecture.md` §2).
+- indexer и search-api держат в `integration/embedding` только адаптер: ошибки контракта → свои доменные. Поведение
+  indexer не изменилось, кроме `RESOURCE_EXHAUSTED` — теперь «недоступен», а не «ошибка» (оба валят запуск).
+- Фейковый сервер для тестов — `libs/contracts/tests/embedding_server_fakes.py` (общий для contracts, indexer,
+  search-api; есть версия в фоновом потоке для `TestClient`).
+
+### D44. search-api без embedding-service (D-go5-5 B)
+- Старт не ждёт embedding-service (как отсутствующий алиас, D-go3-5 B). `/ready` добавляет проверку `embedding`
+  (канал READY за `embedding.ready_timeout_ms`) и отвечает 503, пока сервис недоступен; `/search` работает.
+- `/semantic`, `/hybrid`: UNAVAILABLE / перегрузка → 503 `embedding_unavailable`, дедлайн `embedding.timeout_ms` (300)
+  → 504 `embedding_timeout`, отказ сервиса или вектор не 384 → 502 `embedding_error`. Адрес сервиса — только в лог.
+- compose: search-api `depends_on embedding-service: service_started` — не `service_healthy`: модель не загрузилась —
+  `/search` всё равно работает (indexer, которому без векторов делать нечего, ждёт `service_healthy`).
+
+### D45. `/hybrid` — RRF в search-api (D-go5-6 B, владелец вопреки рекомендации «отдельным PR»)
+- RRF в Elasticsearch (`retriever.rrf`) на лицензии basic отвечает 403 — слияние в коде search-api (урок 6 это
+  допускает): параллельно (`TaskGroup`) BM25 top-`window` и embed → kNN top-`window`, `score = Σ wᵢ / (c + rankᵢ)`,
+  ранги с 1, ключ — `url` (UNIQUE в `pages`), равные — по лучшему рангу, затем url. Ответ — формат `/semantic`.
+- Параметры `hybrid.rank_constant` 60, `window` 50 (≥ `knn.max_k`), веса 1/1; BM25-ветка — умолчания `/search`
+  (`minimum_should_match 75%`), kNN — умолчания `/semantic`. Отказ любой ветки → ошибка запроса (молча на BM25 не
+  деградируем). Динамическую альфу (вводный урок) не делали.
+
+### D46. Не делаем в go 5 (D-go5-9)
+- `similarity: dot_product` вместо `cosine` — mapping задан ДЗ; векторы единичные, выигрыш — только скорость.
+- Чанки — контракт ДЗ «один вектор на статью»; решение по eval (журнал `tuning.md`).
+
 ## Инфраструктура (prep)
 
 ### Локальный стек без Docker, ES без security
