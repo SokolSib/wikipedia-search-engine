@@ -15,10 +15,11 @@ import-linter · Docker / docker-compose · GitHub Actions. Версии — `uv
 |---|---|---|
 | `libs/settings` (`wse_settings`) | загрузчик конфигурации: `config/common.yaml` → `config/<service>.yaml` → env, источник значения, CLI `show` | go 0 |
 | `libs/common` (`wse_common`) | JSON-логи, `DbExecutor` / `UnitOfWork`, `SqlScriptReader`, `aio.run` | go 0 |
-| `libs/contracts` (`wse_contracts`) | общие контракты: схема индекса, gRPC-код | go 0 (пусто), go 2/4 |
+| `libs/contracts` (`wse_contracts`) | общие контракты: схема индекса `wiki_pages` (`index_schema`), gRPC-код | go 2, go 4 |
 | `db/wse_pages_migrations` | миграции БД страниц: `up / status / verify`, отдельное приложение | go 0 |
 | `services/crawler` (`wse_crawler`) | обход Википедии в `pages`: BFS, лимиты, дедуп по canonical, возобновление; без слоя `api` (one-shot CLI) | go 1 |
-| `services/<name>` (`wse_<name>`) | приложения: indexer, search_api, embedding_service | go 2–5 |
+| `services/indexer` (`wse_indexer`) | `pages` → title и body → `wiki_pages_v<N>` через `_bulk` → атомарное переключение алиаса `wiki_pages`; one-shot CLI | go 2 |
+| `services/<name>` (`wse_<name>`) | приложения: search_api, embedding_service | go 3–5 |
 | `web/` | React UI | go 6 |
 | `config/` | YAML всех сервисов (одна среда) | go 0 |
 | `docs/tuning.md` · `docs/decisions.md` | реестр параметров · ADR | go 0 |
@@ -50,6 +51,7 @@ uv run poe integration                    # нужен PostgreSQL (+ Elasticsear
 uv run python -m wse_settings show --service migrations
 uv run python -m wse_pages_migrations up | status | verify
 uv run python -m wse_crawler [--seed URL]
+uv run python -m wse_indexer
 ```
 
 ## Соглашения

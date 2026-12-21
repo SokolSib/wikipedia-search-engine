@@ -36,7 +36,7 @@ gRPC-сервис (встроенный inference ES запрещён).
 |---|---|---|
 | go 0 | каркас: workspace, конфигурация, общая обвязка, миграции, CI | ✅ |
 | ДЗ 1 | Web Crawler — [`services/crawler`](services/crawler/README.md) | ✅ |
-| ДЗ 2 | Indexer | — |
+| ДЗ 2 | Indexer — [`services/indexer`](services/indexer/README.md) | ✅ |
 | ДЗ 3 | BM25 Search API | — |
 | ДЗ 4 | Embedding Service | — |
 | ДЗ 5 | Vector Search | — |
@@ -52,6 +52,7 @@ uv sync --all-packages
 export PG_PASSWORD=...                                  # пароль роли wiki
 uv run python -m wse_pages_migrations up                # схема БД
 uv run python -m wse_crawler                            # обход Википедии в pages (ДЗ 1)
+uv run python -m wse_indexer                            # индекс wiki_pages в Elasticsearch (ДЗ 2)
 uv run python -m wse_settings show --service crawler    # итоговая конфигурация и источник каждого значения
 ```
 
@@ -59,7 +60,7 @@ uv run python -m wse_settings show --service crawler    # итоговая ко�
 
 ```bash
 cp .env.example .env      # задать PG_PASSWORD
-docker compose up -d      # postgres, elasticsearch, затем one-shot migrations и crawler
+docker compose up -d      # postgres, elasticsearch, затем one-shot migrations, crawler и indexer
 ```
 
 Compose публикует порты 5432 и 9200 — те же, что у локального портативного стека: перед `docker compose up`
@@ -77,7 +78,7 @@ Compose публикует порты 5432 и 9200 — те же, что у ло
 ```bash
 uv run poe check          # lock, ruff, mypy --strict, import-linter, unit, integration — как в CI
 uv run poe unit           # без инфраструктуры
-uv run poe integration    # PostgreSQL (PG_PASSWORD); каждый тест — в своей одноразовой БД
+uv run poe integration    # PostgreSQL + Elasticsearch (PG_PASSWORD); каждый тест — в своей одноразовой БД
 ```
 
 CI (GitHub Actions): статические проверки, unit + integration с PostgreSQL и Elasticsearch в service containers,

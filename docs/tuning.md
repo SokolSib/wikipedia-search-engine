@@ -60,19 +60,35 @@ Env: `CRAWLER__<SECTION>__<KEY>`. Значения утверждены влад
 
 ## Indexer (`config/indexer.yaml`) — go 2, go 4
 
-| Ключ | По умолчанию | Когда | Зачем | Статус |
+Env: `INDEXER__<SECTION>__<KEY>`. Значения go 2 утверждены владельцем на анализе (анализатор и очистка body — по
+решению владельца, не по рекомендации: D24, D25). Кандидаты на eval go 3 отмечены 🔬.
+
+| Ключ | По умолчанию | Диапазон | Когда | На что влияет | Статус |
+|---|---|---|---|---|---|
+| `index.alias` | `wiki_pages` | `[a-z0-9][a-z0-9_-]*` | reindex | имя из ДЗ — то, что ищут клиенты; физический индекс `wiki_pages_v<N>` | ✅ |
+| `index.keep_previous` | 1 | 0–5 | run | сколько прошлых версий хранить для отката | ✅ |
+| `index.analyzer` | `standard` | `standard` / `english` | reindex | `english` — свой `wse_text`: стемминг и стоп-слова 🔬 | ✅ |
+| `index.synonyms` | `[]` | список «`a, b`» (Solr) | reindex | фильтр синонимов в `wse_text` (после `lowercase`); набор — по eval 🔬 | ✅ |
+| `index.bm25_k1` / `bm25_b` | 1.2 / 0.75 | 0–3 / 0–1 | reindex | насыщение TF / нормализация по длине (`body`) 🔬 | ✅ |
+| `index.title_bm25_b` | 0.75 | 0–1 | reindex | своя similarity для короткого `title` 🔬 | ✅ |
+| `index.shards` / `replicas` | 1 / 0 | 1–8 / 0–2 | reindex | single-node: реплика держала бы индекс в yellow | ✅ |
+| `index.refresh_interval` | `1s` | `-1` / `N(ms\|s\|m)` | reindex | значение после заливки | ✅ |
+| `index.wait_for_status` | `green` | `yellow` / `green` | run | статус, без которого алиас не переключается | ✅ |
+| `index.ready_timeout_s` | 30 | 1–600 | run | сколько ждать этот статус | ✅ |
+| `bulk.batch_docs` | 50 | 1–5000 | run | документов в одном `_bulk`; на 100 страницах — 2 запроса | ✅ |
+| `bulk.max_bytes` | 10 MiB | 1–100 MiB | run | запрос больше — клиент делит его сам | ✅ |
+| `bulk.max_retries` / `initial_backoff_s` / `max_backoff_s` | 3 / 2 / 60 | 0–10 / 0.1–30 / 1–600 | run | ретраи только `429` (back-pressure ES) | ✅ |
+| `bulk.max_failed_docs` | 0 | ≥ 0 | run | больше ошибок — новый индекс удаляется, алиас не трогается | ✅ |
+| `bulk.refresh_interval_during_load` | `-1` | как `refresh_interval` | run | без refresh во время заливки | ✅ |
+| `bulk.request_timeout_s` | `60` | (0; 600] | run | таймаут `_bulk`, смены настроек и `refresh`; лёгкие вызовы — `elasticsearch.request_timeout_s` | ✅ |
+| `read.batch_size` | 100 | 1–10 000 | run | страниц из PG за раз (HTML в памяти) | ✅ |
+| `body.content_selector` | `#mw-content-text` | CSS | reindex | откуда брать body (статья без меню и подвала) | ✅ |
+| `body.exclude_selectors` | `script, style` | список CSS | reindex | что вырезать; вариант «служебное» (сноски, литература, навбоксы — `.mw-editsection, sup.reference, .mw-cite-backlink, .mw-references-wrap, .reflist, .refbegin, .navbox, .sidebar, .navigation-not-searchable, .hatnote, .portalbox, .metadata, .ambox, .side-box, .sistersitebox, .noprint, .authority-control, .printfooter, .shortdescription, .catlinks`) 🔬 | ✅ |
+| `body.exclude_sections` | `[]` | заголовки h2 | reindex | разделы целиком до следующего h2; кандидат `See also, References, External links, Further reading, Notes, Bibliography, Sources` 🔬 | ✅ |
+| `body.max_chars` | 0 (без лимита) | 0–10 000 000 | reindex | обрезка по границе слова | ✅ |
+
+| Ключ (go 4) | По умолчанию | Когда | Зачем | Статус |
 |---|---|---|---|---|
-| `index.alias` | `wiki_pages` | reindex | имя из ДЗ; физический индекс `wiki_pages_v<N>` | 📋 |
-| `index.analyzer` | `english` | reindex | стемминг и стоп-слова | 📋 |
-| `index.synonyms` | список пар (`ES, Elasticsearch`; `IR, information retrieval`; …) | reindex | синонимы в анализаторе (конвейер BM25 из вводного урока: регистр → токены → опечатки → синонимы); набор и место (индексация или запрос) — решить на go 2 по eval | 📋 |
-| `index.bm25_k1` / `bm25_b` | 1.2 / 0.75 | reindex | насыщение TF / нормализация по длине | 📋 |
-| `index.title_bm25_b` | 0.75 → подобрать | reindex | своя similarity для короткого поля | 📋 |
-| `index.shards` / `replicas` | 1 / 0 | reindex | single-node | 📋 |
-| `bulk.batch_docs` / `max_bytes` | 200 / 10 MB | run | размер `_bulk` | 📋 |
-| `bulk.refresh_interval_during_load` | `-1` → `1s` | run | ускорение заливки | 📋 |
-| `read.batch_size` | 500 | run | чтение `pages` порциями | 📋 |
-| `body.exclude_selectors` | `.reference, .reflist, .navbox, .infobox, .mw-editsection, .hatnote, table, style, script, sup.reference` | reindex | чистота body | 📋 |
-| `body.max_chars` | без лимита | reindex | | 📋 |
 | `embedding.text_template` (go 4) | `title + ". " + первые N символов body` | reindex | что векторизуем | 📋 |
 | `embedding.input_max_chars` (go 4) | ≈ 1000 | reindex | модель режет по `max_seq_length` | 📋 |
 | `embedding.batch_size` / `grpc_timeout_s` (go 4) | 32 / 10 | run | | 📋 |

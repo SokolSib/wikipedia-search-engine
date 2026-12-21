@@ -1,0 +1,77 @@
+"""Settings schema of the indexer: ``config/common.yaml`` + ``config/indexer.yaml`` + env ``INDEXER__<SECTION>__<KEY>``.
+
+Every key, its default, range and when it applies: ``docs/tuning.md`` (section Indexer).
+"""
+
+from __future__ import annotations
+
+from enum import StrEnum
+from typing import Self
+
+from pydantic import Field, model_validator
+from wse_contracts.index_schema import Analyzer
+from wse_settings import SettingsModel
+from wse_settings.sections import ElasticsearchSettings, LoggingSettings, PostgresSettings
+
+SERVICE_NAME = "indexer"
+_INTERVAL = r"^(-1|[1-9][0-9]*(ms|s|m))$"
+
+
+class HealthStatus(StrEnum):
+    YELLOW = "yellow"
+    GREEN = "green"
+
+
+class IndexSection(SettingsModel):
+    alias: str = Field(pattern=r"^[a-z0-9][a-z0-9_\-]*$")  # Elasticsearch index names are lower case
+    keep_previous: int = Field(ge=0, le=5)
+    analyzer: Analyzer
+    synonyms: list[str]
+    bm25_k1: float = Field(ge=0, le=3)
+    bm25_b: float = Field(ge=0, le=1)
+    title_bm25_b: float = Field(ge=0, le=1)
+    shards: int = Field(ge=1, le=8)
+    replicas: int = Field(ge=0, le=2)
+    refresh_interval: str = Field(pattern=_INTERVAL)
+    wait_for_status: HealthStatus
+    ready_timeout_s: int = Field(ge=1, le=600)
+
+
+class BulkSection(SettingsModel):
+    batch_docs: int = Field(ge=1, le=5000)
+    max_bytes: int = Field(ge=1_048_576, le=104_857_600)
+    max_retries: int = Field(ge=0, le=10)
+    initial_backoff_s: float = Field(ge=0.1, le=30)
+    max_backoff_s: float = Field(ge=1, le=600)
+    max_failed_docs: int = Field(ge=0)
+    refresh_interval_during_load: str = Field(pattern=_INTERVAL)
+    request_timeout_s: float = Field(gt=0, le=600)
+
+    @model_validator(mode="after")
+    def _backoff_bounds(self) -> Self:
+        if self.initial_backoff_s > self.max_backoff_s:
+            raise ValueError(
+                f"initial_backoff_s ({self.initial_backoff_s}) must not exceed max_backoff_s ({self.max_backoff_s})"
+            )
+        return self
+
+
+class ReadSection(SettingsModel):
+    batch_size: int = Field(ge=1, le=10_000)
+
+
+class BodySection(SettingsModel):
+    content_selector: str = Field(min_length=1)
+    exclude_selectors: list[str]
+    exclude_sections: list[str]
+    max_chars: int = Field(ge=0, le=10_000_000)
+
+
+class IndexerSettings(SettingsModel):
+    postgres: PostgresSettings
+    elasticsearch: ElasticsearchSettings
+    logging: LoggingSettings
+    index: IndexSection
+    bulk: BulkSection
+    read: ReadSection
+    body: BodySection

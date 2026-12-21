@@ -1,0 +1,30 @@
+[project]
+name = "wse-indexer"
+version = "0.1.0"
+description = "Indexer: pages from PostgreSQL -> title and clean body -> Elasticsearch index wiki_pages (course HW Indexer)"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.14,<3.15"
+dependencies = [
+    "wse-settings",
+    "wse-common",
+    "wse-contracts",
+    "selectolax>=1.0.2,<2",
+    "elasticsearch[async]>=9.6.2,<10",
+    "psycopg[binary]>=3.3,<4",
+]
+
+[project.scripts]
+wse-indexer = "wse_indexer.host.cli:main"
+
+[project.entry-points."wse.settings"]
+indexer = "wse_indexer.host.settings:IndexerSettings"
+
+[tool.uv.sources]
+wse-settings = { workspace = true }
+wse-common = { workspace = true }
+wse-contracts = { workspace = true }
+
+[build-system]
+requires = ["uv_build>=0.14.0,<0.15"]
+build-backend = "uv_build"

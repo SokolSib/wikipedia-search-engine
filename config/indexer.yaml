@@ -1,0 +1,35 @@
+# Indexer (services/indexer). Overrides config/common.yaml. Every key: docs/tuning.md, section Indexer.
+# Env example: INDEXER__BULK__BATCH_DOCS=100, INDEXER__ELASTICSEARCH__URL=http://elasticsearch:9200
+
+index:
+  alias: wiki_pages            # assignment: the name clients query; physical index is wiki_pages_v<N> (D-go2-1 B)
+  keep_previous: 1             # previous versions kept for a rollback (alias switch back by hand)
+  analyzer: standard           # owner decision go 2 (D-go2-2 A): mapping of the assignment; "english" -> go 3 eval
+  synonyms: []                 # Solr format "ES, Elasticsearch"; empty until the go 3 eval (D-go2-3 A)
+  bm25_k1: 1.2                 # Elasticsearch defaults; tuned in go 3
+  bm25_b: 0.75
+  title_bm25_b: 0.75           # own similarity for the short title field
+  shards: 1
+  replicas: 0                  # single node: replicas would keep the index yellow
+  refresh_interval: 1s         # after the load
+  wait_for_status: green       # the alias switches only to a ready index
+  ready_timeout_s: 30
+
+bulk:
+  batch_docs: 50               # documents per _bulk request
+  max_bytes: 10485760          # 10 MiB: a request above it is split by the client
+  max_retries: 3               # HTTP 429 only (Elasticsearch back-pressure)
+  initial_backoff_s: 2
+  max_backoff_s: 60
+  max_failed_docs: 0           # more failures -> the new index is deleted, the alias stays
+  refresh_interval_during_load: "-1"
+  request_timeout_s: 60        # _bulk, settings, refresh; elasticsearch.request_timeout_s (10) stays for light calls
+
+read:
+  batch_size: 100              # pages read from PostgreSQL at once (HTML in memory)
+
+body:
+  content_selector: "#mw-content-text"   # the article, without menus, table of contents and footer
+  exclude_selectors: [script, style]     # owner decision go 2 (D-go2-4 A): what the assignment requires
+  exclude_sections: []                   # e.g. [See also, References, External links] — candidate for the go 3 eval
+  max_chars: 0                           # 0 = no limit
