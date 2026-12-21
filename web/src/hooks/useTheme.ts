@@ -1,5 +1,5 @@
-// Light / dark / system theme: kept in localStorage, applied as data-theme on <html> (index.html applies it before
-// the first paint). "system" removes the attribute, so prefers-color-scheme decides.
+// Тема светлая / тёмная / системная: хранится в localStorage, ставится как data-theme на <html> (index.html ставит её
+// до первой отрисовки). "system" убирает атрибут, и решает prefers-color-scheme.
 import { useCallback, useEffect, useState } from 'react';
 
 export type Theme = 'light' | 'dark' | 'system';
@@ -26,7 +26,7 @@ export function useTheme(): [Theme, (theme: Theme) => void] {
       if (next === 'system') window.localStorage.removeItem(THEME_KEY);
       else window.localStorage.setItem(THEME_KEY, next);
     } catch {
-      // private mode: the choice lasts until reload
+      // приватный режим: выбор живёт до перезагрузки
     }
     setTheme(next);
   }, []);

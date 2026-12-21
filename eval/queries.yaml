@@ -1,9 +1,9 @@
-# Golden set (rules: eval/README.md). Judged by Claude by the owner's decision (go 3, D-go3-9 C), 2026-12-21.
-# Pool: union of the top-20 of baseline, fuzziness=AUTO, operator=and, analyzer english, strict body cleaning.
-# Version 2 (go 5, D-go5-8 A): + top-20 of /semantic, /hybrid and /hybrid without minimum_should_match; only articles
-# none of the BM25 configurations had shown were judged anew (220, 5 graded 1); disputed q02, q06, q24 revised.
-# Grades: 2 — about the subject of the query; 1 — substantially about it; absent — not relevant.
-# kind: nav (article name) | info (question) | multi (several terms) | typo | hw (example of the assignment)
+# Golden set (правила: eval/README.md). Оценки поставил Claude по решению владельца (go 3, D-go3-9 C), 2026-12-21.
+# Пул: объединение top-20 из baseline, fuzziness=AUTO, operator=and, analyzer english, строгой очистки body.
+# Версия 2 (go 5, D-go5-8 A): + top-20 из /semantic, /hybrid и /hybrid без minimum_should_match; заново оценены только
+# статьи, которых не показала ни одна конфигурация BM25 (220, из них 5 с оценкой 1); пересмотрены спорные q02, q06, q24.
+# Оценки: 2 — о предмете запроса; 1 — существенно о нём; нет оценки — нерелевантно.
+# kind: nav (название статьи) | info (вопрос) | multi (несколько термов) | typo (опечатка) | hw (пример из задания)
 version: 2
 queries:
   - id: q01
@@ -14,8 +14,8 @@ queries:
   - id: q02
     text: distributed systems
     kind: hw
-    # The corpus has no "Distributed computing" (example of the assignment); these are parts of the subject, not about
-    # it: graded 1 (v2; v1 had 2 for the first two — disputed since the go 3 deep review).
+    # В корпусе нет "Distributed computing" (пример из задания); это части предмета, а не о нём самом:
+    # оценка 1 (v2; в v1 у первых двух было 2 — спорно со времён глубокого ревью go 3).
     judgments: {Distributed_transaction: 1, Shard_(database_architecture): 1, NoSQL: 1, Elasticsearch: 1, CrateDB: 1, Multitenancy: 1}
 
   - id: q03
@@ -29,7 +29,7 @@ queries:
       Full-text_search: 1
       Apache_Lucene: 1
       Elasticsearch: 1
-      OpenSearch_(software): 1  # v2: a search engine like Elasticsearch and Lucene (kNN pool)
+      OpenSearch_(software): 1  # v2: поисковый движок, как Elasticsearch и Lucene (пул kNN)
 
   - id: q04
     text: apache lucene
@@ -44,9 +44,9 @@ queries:
   - id: q06
     text: who wrote the first computer program
     kind: info
-    # v2: the first programs of other machines are substantially about the question (disputed since the go 3 deep
-    # review: Plankalkül, Konrad Zuse, ENIAC; Jean Bartik was in the BM25 pool, Frances Spence and Kathleen
-    # Antonelli came with the kNN pool).
+    # v2: первые программы других машин существенно о вопросе (спорно со времён глубокого ревью go 3:
+    # Plankalkül, Konrad Zuse, ENIAC; Jean Bartik был в пуле BM25, Frances Spence и Kathleen
+    # Antonelli пришли с пулом kNN).
     judgments:
       Ada_Lovelace: 2
       Analytical_engine: 1
@@ -70,7 +70,7 @@ queries:
       Software_license: 1
       Open_source: 1
       Free_and_open-source_software: 1
-      Server_Side_Public_License: 1  # not open source by OSI, but about the licensing question
+      Server_Side_Public_License: 1  # не open source по OSI, но о вопросе лицензирования
 
   - id: q08
     text: full text search
@@ -138,7 +138,7 @@ queries:
   - id: q18
     text: elastic license change
     kind: info
-    # Elasticsearch moved from Apache 2.0 to SSPL / Elastic License (2021), later added AGPL; OpenSearch forked in response.
+    # Elasticsearch перешёл с Apache 2.0 на SSPL / Elastic License (2021), позже добавил AGPL; в ответ появился форк OpenSearch.
     judgments:
       Server_Side_Public_License: 2
       Elastic_(company): 2
@@ -156,7 +156,7 @@ queries:
   - id: q20
     text: inverted index
     kind: info
-    # "Index_Ventures" matches the word index only: not relevant.
+    # "Index_Ventures" совпадает только по слову index: нерелевантно.
     judgments: {Search_engine_indexing: 2, Full-text_search: 1, Apache_Lucene: 1, Information_retrieval: 1}
 
   - id: q21
@@ -185,7 +185,7 @@ queries:
       Autodidacticism: 1
       Computer_science: 1
       Software_engineering: 1
-      Software_development: 1  # v2: disputed since the go 3 deep review (what a programmer does)
+      Software_development: 1  # v2: спорно со времён глубокого ревью go 3 (чем занимается программист)
 
   - id: q25
     text: konrad zuse programming language

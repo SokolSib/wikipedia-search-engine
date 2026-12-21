@@ -1,4 +1,4 @@
-// What works right now, from /ready: the status line under the header and the hint that semantic search is down.
+// Что работает прямо сейчас, по /ready: строка статуса под шапкой и подсказка, что семантический поиск лежит.
 import { useQuery } from '@tanstack/react-query';
 import { ready } from '../api/searchApi';
 import { config } from '../config';

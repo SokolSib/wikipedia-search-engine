@@ -1,4 +1,4 @@
-"""An embedding is a fixed-size tuple of floats; its length is the model dimension (384 for all-MiniLM-L6-v2)."""
+"""Embedding — кортеж float фиксированного размера; его длина — размерность модели (384 для all-MiniLM-L6-v2)."""
 
 from __future__ import annotations
 
@@ -24,4 +24,4 @@ class Embedding:
 
 @dataclass(frozen=True, slots=True)
 class TextLimits:
-    max_chars: int  # longer input is rejected, not cut: the caller decides what the text is (indexer: D-go4-1)
+    max_chars: int  # вход длиннее отклоняется, не обрезается: каким быть тексту, решает вызывающий (indexer: D-go4-1)

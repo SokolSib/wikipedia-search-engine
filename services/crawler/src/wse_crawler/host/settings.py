@@ -1,6 +1,6 @@
-"""Settings schema of the crawler: ``config/common.yaml`` + ``config/crawler.yaml`` + env ``CRAWLER__<SECTION>__<KEY>``.
+"""Схема настроек crawler: ``config/common.yaml`` + ``config/crawler.yaml`` + env ``CRAWLER__<SECTION>__<KEY>``.
 
-Every key, its default, range and effect: ``docs/tuning.md`` (section Crawler).
+Каждый ключ, его значение по умолчанию, диапазон и эффект: ``docs/tuning.md`` (раздел Crawler).
 """
 
 from __future__ import annotations

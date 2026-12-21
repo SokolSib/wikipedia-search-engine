@@ -1,10 +1,10 @@
-"""The service assembled by ``host.container`` against real PostgreSQL and Elasticsearch.
+"""Сервис, собранный ``host.container``, против настоящих PostgreSQL и Elasticsearch.
 
-Acceptance criteria of the assignment: the index is created by itself (AC-1), via the Bulk API (AC-2), title and clean
-body (AC-3, AC-4), url stored (AC-5), a rerun works (AC-6); plus: only the fields of the contract (AC-7), bulk errors
-are not lost (AC-8). go 4: every document has the vector it got over gRPC (``embedding``, dense_vector 384 cosine);
-embedding-service is an in-process fake with the contract of ``proto/embedding.proto`` (the real model is tested in
-services/embedding_service). Every test uses its own alias ``test_<hex>_wiki_pages`` and deletes its indices.
+Критерии приёмки задания: индекс создаётся сам (AC-1), через Bulk API (AC-2), title и чистый body (AC-3, AC-4),
+url сохранён (AC-5), повторный запуск работает (AC-6); плюс: только поля контракта (AC-7), ошибки bulk не теряются
+(AC-8). go 4: у каждого документа есть вектор, полученный по gRPC (``embedding``, dense_vector 384 cosine);
+embedding-service — фейк в процессе с контрактом ``proto/embedding.proto`` (настоящая модель тестируется в
+services/embedding_service). Каждый тест использует свой alias ``test_<hex>_wiki_pages`` и удаляет свои индексы.
 """
 
 from __future__ import annotations
@@ -60,7 +60,7 @@ def es_sync(harness_settings: SettingsModel, alias: str) -> Iterator[Elasticsear
     try:
         yield client
     finally:
-        # Wildcard deletes are refused (action.destructive_requires_name): resolve the names first.
+        # Удаление по wildcard запрещено (action.destructive_requires_name): сначала получаем имена.
         names = list(client.indices.get(index=f"{alias}*", allow_no_indices=True).body)
         if names:
             client.indices.delete(index=",".join(names))
@@ -130,7 +130,7 @@ async def test_index_is_created_and_filled_through_bulk(settings: IndexerSetting
     report = await run(settings)
 
     assert report.index == f"{alias}_v1" and report.switched
-    assert (report.read, report.indexed, report.bulk_requests) == (5, 5, 3)  # status 500 is not read; 2 + 2 + 1
+    assert (report.read, report.indexed, report.bulk_requests) == (5, 5, 3)  # status 500 не читается; 2 + 2 + 1
     assert list(es_sync.indices.get_alias(name=alias).body) == [f"{alias}_v1"]
     mapping = es_sync.indices.get_mapping(index=alias).body[f"{alias}_v1"]["mappings"]
     assert {k: v["type"] for k, v in mapping["properties"].items()} == {
@@ -156,7 +156,7 @@ async def test_document_has_exactly_the_fields_of_the_assignment(
     hit = es_sync.search(
         index=settings.index.alias,
         query={"term": {"url": "https://en.wikipedia.org/wiki/Elasticsearch"}},
-        source={"exclude_vectors": False},  # Elasticsearch 9 leaves vectors out of _source in responses by default
+        source={"exclude_vectors": False},  # Elasticsearch 9 по умолчанию не включает векторы в _source ответов
     )
     (doc,) = hit.body["hits"]["hits"]
     source = doc["_source"]
@@ -168,7 +168,7 @@ async def test_document_has_exactly_the_fields_of_the_assignment(
         "title": "Elasticsearch",
         "body": "Elasticsearch is a search engine based on Apache Lucene.",
     }
-    # the vector embedding-service returned for title + lead (D-go4-1 B), stored as float32
+    # вектор, который embedding-service вернул для title + lead (D-go4-1 B), хранится как float32
     expected = fake_vector("Elasticsearch. Elasticsearch is a search engine based on Apache Lucene.")
     assert embedding == pytest.approx(list(expected), abs=1e-6)
 
@@ -187,7 +187,7 @@ async def test_embedding_mapping_is_the_assignment(settings: IndexerSettings, es
     }
     assert mapping["_meta"]["schema_version"] == 2
     vectors = es_sync.count(index=settings.index.alias, query={"exists": {"field": "embedding"}}).body["count"]
-    assert vectors == report.indexed == 5  # every document has its vector (AC-4)
+    assert vectors == report.indexed == 5  # у каждого документа есть вектор (AC-4)
 
 
 async def test_embedding_service_down_fails_the_start_before_any_index(
@@ -205,7 +205,7 @@ async def test_embedding_service_down_fails_the_start_before_any_index(
 async def test_vectors_of_another_size_fail_the_start(
     settings: IndexerSettings, embedding_behaviour: EmbeddingServerBehaviour
 ) -> None:
-    embedding_behaviour.dims = 768  # another model behind the service: the mapping says 384
+    embedding_behaviour.dims = 768  # за сервисом другая модель: а в mapping 384
 
     with pytest.raises(EmbeddingError, match=r"returns 768 dimensions, vectors\.dims is 384"):
         await run(settings)
@@ -216,7 +216,7 @@ async def test_failed_embed_during_the_load_keeps_the_previous_index(
 ) -> None:
     corpus(settings)
     first = await run(settings)
-    embedding_behaviour.abort = grpc.StatusCode.INTERNAL  # the probe at start passed, the load calls fail
+    embedding_behaviour.abort = grpc.StatusCode.INTERNAL  # проба на старте прошла, вызовы при загрузке падают
 
     with pytest.raises(EmbeddingError, match="INTERNAL"):
         await run(settings)
@@ -257,7 +257,7 @@ async def test_concrete_index_under_the_alias_name_is_not_touched(
 ) -> None:
     corpus(settings)
     alias = settings.index.alias
-    es_sync.indices.create(index=alias)  # e.g. a manual "PUT wiki_pages" from the assignment
+    es_sync.indices.create(index=alias)  # например, ручной "PUT wiki_pages" из задания
 
     with pytest.raises(AliasTakenError, match="concrete index"):
         await run(settings)
@@ -308,13 +308,13 @@ async def test_per_document_bulk_errors_are_returned_not_lost(
 
 async def test_index_not_ready_in_time_is_a_failed_build(settings: IndexerSettings, es_sync: Elasticsearch) -> None:
     corpus(settings)
-    # One replica on a single node never becomes green: health answers 408 "timed_out".
+    # Одна реплика на единственном узле никогда не станет green: health отвечает 408 "timed_out".
     index = settings.index.model_copy(update={"replicas": 1, "ready_timeout_s": 1})
 
     with pytest.raises(IndexBuildError, match="did not reach status green"):
         await run(settings.model_copy(update={"index": index}))
 
-    assert not es_sync.indices.exists(index=f"{settings.index.alias}_v1")  # incomplete index deleted
+    assert not es_sync.indices.exists(index=f"{settings.index.alias}_v1")  # недостроенный индекс удалён
 
 
 async def test_switch_is_rejected_as_a_whole_when_the_alias_moved(
@@ -322,12 +322,12 @@ async def test_switch_is_rejected_as_a_whole_when_the_alias_moved(
 ) -> None:
     for name in (f"{alias}_v1", f"{alias}_v2", f"{alias}_manual"):
         es_sync.indices.create(index=name, settings={"number_of_replicas": 0})
-    es_sync.indices.put_alias(index=f"{alias}_manual", name=alias)  # moved by hand; the run still expects v1
+    es_sync.indices.put_alias(index=f"{alias}_manual", name=alias)  # перенесён руками; прогон всё ещё ожидает v1
 
     with pytest.raises(AliasSwitchRejectedError):
         await es_index.switch_alias(alias, to=f"{alias}_v2", remove_from=[f"{alias}_v1"])
 
-    assert list(es_sync.indices.get_alias(name=alias).body) == [f"{alias}_manual"]  # not on two indices
+    assert list(es_sync.indices.get_alias(name=alias).body) == [f"{alias}_manual"]  # не на двух индексах
 
 
 async def test_switch_leaves_the_alias_on_one_version_whatever_the_run_saw(
@@ -336,11 +336,11 @@ async def test_switch_leaves_the_alias_on_one_version_whatever_the_run_saw(
     for name in (f"{alias}_v1", f"{alias}_v2", f"{alias}_v3"):
         es_sync.indices.create(index=name, settings={"number_of_replicas": 0})
 
-    await es_index.switch_alias(alias, to=f"{alias}_v1", remove_from=[])  # first switch: nothing to sweep, no error
+    await es_index.switch_alias(alias, to=f"{alias}_v1", remove_from=[])  # первая смена: sweep не нужен, ошибки нет
     assert list(es_sync.indices.get_alias(name=alias).body) == [f"{alias}_v1"]
 
-    # Two first runs both saw no alias (the lock is released before the switch): the later one must not add a second
-    # target. A stray second target left by such a race is swept as well.
+    # Два первых прогона оба не видели alias (lock снимается до переключения): более поздний не должен добавить
+    # вторую цель. Лишняя вторая цель, оставленная такой гонкой, тоже снимается sweep.
     es_sync.indices.put_alias(index=f"{alias}_v2", name=alias)
     await es_index.switch_alias(alias, to=f"{alias}_v3", remove_from=[])
 
@@ -358,14 +358,14 @@ async def test_any_2xx_page_is_indexed(settings: IndexerSettings, es_sync: Elast
 
     report = await run(settings)
 
-    assert (report.read, report.indexed) == (3, 3)  # the crawler stores every 2xx; 3xx-5xx are not pages
+    assert (report.read, report.indexed) == (3, 3)  # краулер сохраняет любой 2xx; 3xx-5xx — не страницы
 
 
 async def test_schema_version_tells_a_built_index_from_an_auto_created_one(
     es_index: EsSearchIndex, es_sync: Elasticsearch, alias: str
 ) -> None:
     await es_index.create_index(f"{alias}_v1", IndexOptions(replicas=0), refresh_interval="-1")
-    es_sync.index(index=f"{alias}_v2", id="1", document={"title": "x"})  # _bulk into a deleted index does this
+    es_sync.index(index=f"{alias}_v2", id="1", document={"title": "x"})  # так делает _bulk в удалённый индекс
 
     assert await es_index.schema_version(f"{alias}_v1") == SCHEMA_VERSION
     assert await es_index.schema_version(f"{alias}_v2") is None

@@ -62,5 +62,5 @@
 
 .link {
   min-width: 0;
-  overflow-wrap: anywhere; /* a long title without spaces wraps instead of widening the table */
+  overflow-wrap: anywhere; /* длинный заголовок без пробелов переносится, а не расширяет таблицу */
 }

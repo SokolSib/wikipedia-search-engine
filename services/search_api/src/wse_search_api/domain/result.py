@@ -1,4 +1,4 @@
-"""What a search returns: ranked hits (title, url, raw BM25 score — not normalized to 0..1) and the page."""
+"""Что возвращает поиск: ранжированные хиты (title, url, сырой score BM25 — не нормализован в 0..1) и страница."""
 
 from __future__ import annotations
 
@@ -11,12 +11,12 @@ class SearchHit:
     title: str
     url: str
     score: float
-    explanation: dict[str, Any] | None = None  # only with explain (debug)
+    explanation: dict[str, Any] | None = None  # только с explain (отладка)
 
 
 @dataclass(frozen=True, slots=True)
 class SearchPage:
-    """One answer of the search index."""
+    """Один ответ поискового индекса."""
 
     hits: tuple[SearchHit, ...]
     total: int
@@ -33,7 +33,7 @@ class SearchResult:
 
 @dataclass(frozen=True, slots=True)
 class Readiness:
-    """``checks``: name -> "ok" or the reason it is not ready."""
+    """``checks``: имя -> "ok" или причина, по которой не готово."""
 
     checks: dict[str, str]
 
@@ -44,7 +44,7 @@ class Readiness:
 
 @dataclass(frozen=True, slots=True)
 class RankedResult:
-    """Answer of ``/semantic`` and ``/hybrid``: the top ``k`` hits by score, no paging."""
+    """Ответ ``/semantic`` и ``/hybrid``: топ-``k`` хитов по score, без пагинации."""
 
     hits: tuple[SearchHit, ...]
     k: int

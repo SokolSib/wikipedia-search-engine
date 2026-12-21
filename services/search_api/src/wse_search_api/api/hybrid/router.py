@@ -1,7 +1,8 @@
-"""``GET /hybrid`` — BM25 + kNN fused by reciprocal rank fusion (lesson 6; bonus, owner decision D-go5-6 B).
+"""``GET /hybrid`` — BM25 + kNN, слитые через reciprocal rank fusion (урок 6; бонус, решение владельца D-go5-6 B).
 
-Same answer as ``/semantic``; ``score`` is the RRF sum. Debug parameters (``debug.allow_param_overrides: true``): the
-RRF knobs, ``num_candidates`` / ``similarity`` of the kNN branch and every BM25 parameter of ``/search``.
+Ответ тот же, что у ``/semantic``; ``score`` — сумма RRF. Отладочные параметры
+(``debug.allow_param_overrides: true``): параметры RRF, ``num_candidates`` / ``similarity`` kNN-ветки и все
+BM25-параметры ``/search``.
 """
 
 from __future__ import annotations

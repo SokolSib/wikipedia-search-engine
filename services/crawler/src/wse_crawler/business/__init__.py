@@ -1,1 +1,1 @@
-"""Crawl logic: BFS with limits, URL normalisation, link extraction. Depends on abstractions only."""
+"""Логика обхода: BFS с лимитами, нормализация URL, извлечение ссылок. Зависит только от абстракций."""

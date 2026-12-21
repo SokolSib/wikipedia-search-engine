@@ -1,4 +1,4 @@
-"""HTTP fetcher on ``httpx.MockTransport``: retries, Retry-After, size cap, content type, redirects (D-go1-8)."""
+"""HTTP-fetcher на ``httpx.MockTransport``: retry, Retry-After, лимит размера, content type, редиректы (D-go1-8)."""
 
 from __future__ import annotations
 
@@ -31,7 +31,7 @@ class DenyAll:
 
 
 class FakeClock:
-    """Rate limiter time: ``sleep`` advances the clock and is recorded."""
+    """Время rate limiter: ``sleep`` двигает часы и записывается."""
 
     def __init__(self) -> None:
         self.now = 1000.0
@@ -115,8 +115,8 @@ async def test_5xx_and_429_are_retried_with_backoff_and_retry_after(
     page = await make(handler, sleeps, limiter=clock.limiter()).fetch(url("A"))
 
     assert page.html == "<html>ok</html>"
-    assert sleeps == [0.5, 2.0]  # own backoff: 0.5 * 2**0, 0.5 * 2**2 (jitter = 1 keeps the full backoff)
-    assert max(clock.sleeps) == pytest.approx(7.0, abs=0.01)  # Retry-After is waited out by the shared limiter
+    assert sleeps == [0.5, 2.0]  # собственный backoff: 0.5 * 2**0, 0.5 * 2**2 (jitter = 1 оставляет полный backoff)
+    assert max(clock.sleeps) == pytest.approx(7.0, abs=0.01)  # Retry-After выжидается общим limiter
 
 
 async def test_retry_after_is_capped(make: Callable[..., HttpPageFetcher], sleeps: Sleeps) -> None:
@@ -228,7 +228,7 @@ async def test_redirect_to_another_host_is_rejected_before_request(
         await make(handler, sleeps).fetch(url("A"))
 
     assert error.value.reason is SkipReason.OFF_HOST
-    assert hosts == [HOST]  # the foreign host is never contacted
+    assert hosts == [HOST]  # к чужому хосту обращений нет
 
 
 async def test_redirect_disallowed_by_robots_is_not_requested(
@@ -266,9 +266,9 @@ async def test_retry_after_pauses_every_worker(make: Callable[..., HttpPageFetch
     limiter = clock.limiter()
     handler = sequence(httpx.Response(429, headers={"retry-after": "5"}), httpx.Response(200, text="x", headers=HTML))
     assert (await make(handler, sleeps, limiter=limiter).fetch(url("A"))).html == "x"
-    assert sleeps == []  # the pause is the shared limiter's, not this fetcher's own backoff
+    assert sleeps == []  # пауза — общего limiter, а не собственный backoff этого fetcher
     clock.sleeps.clear()
-    clock.now -= 5  # rewind: another worker asks right after the 429, before the 5 s are over
+    clock.now -= 5  # отмотать назад: другой воркер спрашивает сразу после 429, до истечения 5 с
 
     await limiter.acquire()
 
@@ -288,7 +288,7 @@ async def test_retry_after_on_the_last_attempt_still_pauses_every_worker(
         max_retries=max_retries,
     )
     with pytest.raises(FetchError):
-        await fetcher.fetch(url("A"))  # the URL gives up, the server's pause must still hold for the others
+        await fetcher.fetch(url("A"))  # URL сдаётся, а пауза сервера должна остаться в силе для остальных
     clock.sleeps.clear()
 
     await limiter.acquire()

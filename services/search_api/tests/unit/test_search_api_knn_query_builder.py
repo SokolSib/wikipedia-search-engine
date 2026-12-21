@@ -1,4 +1,4 @@
-"""kNN body of the assignment (HW «Vector Search», step 2) and the num_candidates rule (D-go5-3 A)."""
+"""kNN-тело из задания (ДЗ «Vector Search», шаг 2) и правило num_candidates (D-go5-3 A)."""
 
 from __future__ import annotations
 
@@ -23,12 +23,12 @@ def test_body_is_the_assignment_knn_with_size_k() -> None:
 @pytest.mark.parametrize(
     ("k", "params", "expected"),
     [
-        (10, KnnParams(), 100),  # the assignment example
+        (10, KnnParams(), 100),  # пример из задания
         (1, KnnParams(), 100),  # min_num_candidates
-        (50, KnnParams(), 500),  # k x factor
+        (50, KnnParams(), 500),  # k x коэффициент
         (50, KnnParams(num_candidates_factor=100, min_num_candidates=100), 5000),
-        (100, KnnParams(num_candidates_factor=100), 10_000),  # Elasticsearch upper bound
-        (10, KnnParams(num_candidates=15), 15),  # debug override wins over the formula
+        (100, KnnParams(num_candidates_factor=100), 10_000),  # верхняя граница Elasticsearch
+        (10, KnnParams(num_candidates=15), 15),  # отладочный override сильнее формулы
     ],
 )
 def test_num_candidates(k: int, params: KnnParams, expected: int) -> None:

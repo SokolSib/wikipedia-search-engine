@@ -73,8 +73,8 @@ def test_resolution_order_common_then_service_then_env(config_dir: Path) -> None
     )
 
     assert loaded.settings.postgres.host == "localhost"  # common
-    assert loaded.settings.postgres.pool_max_size == 7  # service overrides common
-    assert loaded.settings.demo.limit == 9  # env overrides service
+    assert loaded.settings.postgres.pool_max_size == 7  # service переопределяет common
+    assert loaded.settings.demo.limit == 9  # env переопределяет service
     assert loaded.sources["postgres.host"].kind is SourceKind.COMMON
     assert loaded.sources["postgres.pool_max_size"].kind is SourceKind.SERVICE
     assert str(loaded.sources["demo.limit"]) == "env:DEMO__DEMO__LIMIT"
@@ -271,7 +271,7 @@ def test_env_list_and_mapping_values_are_json(list_config_dir: Path) -> None:
 
 @pytest.mark.parametrize("value", ["[not json", "{also not", "plain", "5", "null", "true", '["valid"]', '{"a": 1}'])
 def test_env_scalars_and_invalid_json_stay_strings(list_config_dir: Path, value: str) -> None:
-    """A scalar key (a password above all) is never parsed as JSON, even when the value is valid JSON."""
+    """Скалярный ключ (а тем более пароль) никогда не разбирается как JSON, даже если значение — валидный JSON."""
     assert load_lists(list_config_dir, LISTS__LISTS__TITLE=value).title == value
 
 

@@ -1,4 +1,4 @@
-// Page arithmetic shared by server paging (BM25) and browser paging (kNN, RRF top k).
+// Арифметика страниц, общая для серверной пагинации (BM25) и браузерной (kNN, RRF top k).
 export function pageCount(total: number, pageSize: number): number {
   return Math.max(1, Math.ceil(total / pageSize));
 }
@@ -14,7 +14,7 @@ export function slicePage<T>(items: readonly T[], page: number, pageSize: number
 
 export type PagerItem = number | 'gap';
 
-/** 1 … 4 5 [6] 7 8 … 20: first, last and `around` pages on each side of the current one. */
+/** 1 … 4 5 [6] 7 8 … 20: первая, последняя и по `around` страниц с каждой стороны от текущей. */
 export function pagerItems(current: number, total: number, around = 2): PagerItem[] {
   const pages = new Set<number>([1, total]);
   for (let page = current - around; page <= current + around; page += 1) {

@@ -1,4 +1,4 @@
-"""SQL lives in ``.sql`` files shipped inside the package (analogue of EmbeddedResource in .NET)."""
+"""SQL живёт в файлах ``.sql``, поставляемых внутри пакета (аналог EmbeddedResource в .NET)."""
 
 from __future__ import annotations
 
@@ -13,12 +13,12 @@ class SqlScriptNotFoundError(FileNotFoundError):
 
 @dataclass(frozen=True, slots=True)
 class SqlScript:
-    name: str  # path relative to the scripts folder, e.g. ``reading/get_page_by_url.sql``
+    name: str  # путь относительно папки скриптов, напр. ``reading/get_page_by_url.sql``
     text: str
 
 
 class SqlScriptReader:
-    """Reads ``<package>/<folder>/<name>`` via ``importlib.resources``: works from source, wheel and zip."""
+    """Читает ``<package>/<folder>/<name>`` через ``importlib.resources``: работает из исходников, wheel и zip."""
 
     def __init__(self, package: str, folder: str = "scripts") -> None:
         self._package = package
@@ -34,7 +34,7 @@ class SqlScriptReader:
         return self._cache[name]
 
     def names(self) -> list[str]:
-        """Every ``.sql`` under the folder (used by tests: each script is referenced and packaged)."""
+        """Все ``.sql`` в папке (для тестов: каждый скрипт используется и попадает в пакет)."""
         root = self._root()
         return sorted(_walk(root, "")) if root.is_dir() else []
 

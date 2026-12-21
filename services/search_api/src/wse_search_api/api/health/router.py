@@ -1,5 +1,5 @@
-"""``GET /health`` (liveness: the process serves) and ``GET /ready`` (Elasticsearch, the index and embedding-service
-are usable)."""
+"""``GET /health`` (liveness: процесс отвечает) и ``GET /ready`` (Elasticsearch, индекс и embedding-service
+пригодны к работе)."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ router = APIRouter(tags=["health"])
 
 
 @router.get("/health", summary="Liveness")
-@router.head("/health", include_in_schema=False)  # load balancer probes
+@router.head("/health", include_in_schema=False)  # пробы балансировщика нагрузки
 async def health() -> dict[str, str]:
     return {"status": "ok"}
 

@@ -1,8 +1,8 @@
-"""Composition root: the only place that knows the implementations and wires them (architecture.md §4, host).
+"""Composition root: единственное место, которое знает реализации и связывает их (architecture.md §4, host).
 
-Lifetime: one model per process (loaded once, seconds), its inference thread pool closed on shutdown.
-Warmup: the model dimension must equal ``model.expected_dims`` (the index mapping) and, with
-``server.warmup_on_start``, one inference runs before the server accepts requests (no "cold" first request).
+Время жизни: одна модель на процесс (загружается один раз, секунды), её пул потоков inference закрывается
+при остановке. Прогрев: размерность модели должна равняться ``model.expected_dims`` (маппинг индекса), а при
+``server.warmup_on_start`` до приёма запросов выполняется один inference (нет "холодного" первого запроса).
 """
 
 from __future__ import annotations

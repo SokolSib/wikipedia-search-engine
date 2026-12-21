@@ -1,7 +1,8 @@
-"""Unknown query parameters are a 422, not silently ignored (deep self-review of go 5).
+"""Неизвестные query-параметры — это 422, а не молчаливый пропуск (глубокое саморевью go 5).
 
-FastAPI drops parameters a route does not declare. For a search API that hides mistakes: ``/semantic`` given a BM25
-knob, or ``rank_constnt=10``, answered 200 with the defaults, and eval reported a configuration that never ran.
+FastAPI отбрасывает параметры, которые маршрут не объявляет. Для поискового API это прячет ошибки: ``/semantic``
+с BM25-параметром или ``rank_constnt=10`` отвечал 200 с умолчаниями, и eval сообщал о конфигурации, которая
+не запускалась.
 """
 
 from __future__ import annotations
@@ -14,7 +15,7 @@ from wse_search_api.domain.errors import InvalidQueryError
 
 
 def only_query_params(*groups: Iterable[str]) -> Callable[[Request], None]:
-    """A route dependency: every query parameter of the request must be one of ``groups``."""
+    """Зависимость маршрута: каждый query-параметр запроса должен входить в одну из ``groups``."""
     known = frozenset(name for group in groups for name in group)
 
     def check(request: Request) -> None:

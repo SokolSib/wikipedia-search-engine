@@ -1,1 +1,1 @@
-"""embedding-service: gRPC ``embedding.EmbeddingService/Embed`` over sentence-transformers (course HW Embedding Service)."""
+"""embedding-service: gRPC ``embedding.EmbeddingService/Embed`` поверх sentence-transformers (ДЗ Embedding Service)."""

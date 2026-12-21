@@ -1,4 +1,4 @@
-"""robots.txt (RFC 9309 via protego) and the global rate limiter."""
+"""robots.txt (RFC 9309 через protego) и глобальный rate limiter."""
 
 from __future__ import annotations
 
@@ -64,7 +64,7 @@ async def test_rate_limiter_spaces_request_starts() -> None:
     for _ in range(4):
         await limiter.acquire()
 
-    assert sleeps == [0.5, 0.5, 0.5]  # 2 rps: the first start is immediate
+    assert sleeps == [0.5, 0.5, 0.5]  # 2 rps: первый старт сразу
 
 
 async def test_rate_limiter_does_not_bank_idle_time() -> None:
@@ -76,12 +76,12 @@ async def test_rate_limiter_does_not_bank_idle_time() -> None:
 
     limiter = RateLimiter(1, clock=lambda: now, sleep=sleep)
     await limiter.acquire()
-    now = 10.0  # long idle period
+    now = 10.0  # долгий простой
     await limiter.acquire()
     started = now
     await limiter.acquire()
 
-    assert now - started == pytest.approx(1.0)  # no burst after idling
+    assert now - started == pytest.approx(1.0)  # после простоя нет всплеска
 
 
 async def test_rate_limiter_waits_out_a_defer_made_while_sleeping() -> None:
@@ -93,7 +93,7 @@ async def test_rate_limiter_waits_out_a_defer_made_while_sleeping() -> None:
         sleeps.append(delay)
         now += delay
         if len(sleeps) == 1:
-            limiter.defer(10)  # another worker got 429 + Retry-After while this one sleeps
+            limiter.defer(10)  # другой воркер получил 429 + Retry-After, пока этот спит
 
     limiter = RateLimiter(1, clock=lambda: now, sleep=sleep)
     await limiter.acquire()

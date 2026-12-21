@@ -1,4 +1,4 @@
-// Icon set A (owner's choice): words, an idea, two streams joined, columns side by side.
+// Набор иконок A (выбор владельца): слова, идея, два слитых потока, колонки рядом.
 import { IconAbc, IconArrowsJoin, IconBulb, IconColumns3 } from '@tabler/icons-react';
 import type { ViewMode } from '../domain/modes';
 

@@ -1,12 +1,12 @@
-# Normalize all text to LF: code is built and run in Linux containers and CI.
+# Весь текст нормализуется к LF: код собирается и запускается в Linux-контейнерах и CI.
 * text=auto eol=lf
 
-# Windows-only scripts keep CRLF.
+# Скрипты только для Windows сохраняют CRLF.
 *.ps1 text eol=crlf
 *.cmd text eol=crlf
 *.bat text eol=crlf
 
-# Binary
+# Бинарные файлы
 *.png binary
 *.jpg binary
 *.ico binary

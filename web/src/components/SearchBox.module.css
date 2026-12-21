@@ -1,4 +1,4 @@
-/* One frame drawn by the input itself (no frame around a frame): the lens sits over the input, the button is flush. */
+/* Одна рамка, которую рисует сам input (без рамки вокруг рамки): лупа лежит поверх input, кнопка вплотную. */
 .form {
   display: flex;
   align-items: stretch;

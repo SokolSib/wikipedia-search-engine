@@ -1,5 +1,5 @@
-"""Alias switch of ``EsSearchIndex`` on a stub client: the request it sends and how each answer is read.
-The same request against a real Elasticsearch: ``tests/integration/test_indexer_postgres_elasticsearch.py``."""
+"""Смена alias в ``EsSearchIndex`` на клиенте-заглушке: какой запрос он шлёт и как читается каждый ответ.
+Тот же запрос против настоящего Elasticsearch: ``tests/integration/test_indexer_postgres_elasticsearch.py``."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from wse_indexer.domain.errors import AliasSwitchRejectedError, SearchIndexUnava
 from wse_indexer.integration.elasticsearch.search_index import BulkOptions, EsSearchIndex
 
 ALIAS = "wiki_pages"
-# What Elasticsearch 9 answers when the sweep finds no alias to remove (checked on 9.6): applied, "errors": true.
+# Что отвечает Elasticsearch 9, когда sweep не находит alias для снятия (проверено на 9.6): применено, "errors": true.
 SWEEP_MISSED: dict[str, Any] = {
     "action": {"type": "remove", "indices": ["wiki_pages_v1"], "aliases": [ALIAS]},
     "status": 404,
@@ -54,8 +54,8 @@ async def test_switch_removes_before_the_add_and_sweeps_every_version() -> None:
     await index.switch_alias(ALIAS, to="wiki_pages_v3", remove_from=["wiki_pages_v2"])
 
     assert stub.actions == [
-        {"remove": {"index": "wiki_pages_v2", "alias": ALIAS, "must_exist": True}},  # moved meanwhile -> rejected
-        {"remove": {"index": "wiki_pages_v*", "alias": ALIAS, "must_exist": False}},  # a racing first run's add
+        {"remove": {"index": "wiki_pages_v2", "alias": ALIAS, "must_exist": True}},  # уже перенесён -> отклонено
+        {"remove": {"index": "wiki_pages_v*", "alias": ALIAS, "must_exist": False}},  # add первого прогона в гонке
         {"add": {"index": "wiki_pages_v3", "alias": ALIAS}},
     ]
 
@@ -84,7 +84,7 @@ async def test_a_4xx_answer_is_a_rejected_switch(status: int) -> None:
 
 @pytest.mark.parametrize("status", [500, 503])
 async def test_a_5xx_answer_may_have_been_applied(status: int) -> None:
-    # The caller deletes the new index only on AliasSwitchRejectedError: after a 5xx it may already serve.
+    # Вызывающий удаляет новый индекс только при AliasSwitchRejectedError: после 5xx он может уже работать.
     index, _ = es_index(api_error(status))
 
     with pytest.raises(SearchIndexUnavailableError, match="unknown outcome"):
@@ -92,7 +92,7 @@ async def test_a_5xx_answer_may_have_been_applied(status: int) -> None:
 
 
 def test_pages_are_read_with_any_2xx_status() -> None:
-    # The crawler stores every 2xx answer; the indexer must not drop a 203 the crawler kept.
+    # Краулер сохраняет любой ответ 2xx; индексатор не должен отбрасывать 203, который краулер сохранил.
     sql = SqlScriptReader("wse_indexer.data_access.postgres").read("reading/read_pages_batch.sql").text
 
     assert "status BETWEEN 200 AND 299" in sql and "status = 200" not in sql

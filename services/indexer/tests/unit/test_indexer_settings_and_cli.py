@@ -1,4 +1,4 @@
-"""Defaults match the assignment and the owner decisions of go 2; a wrong value stops the service with the key named."""
+"""Умолчания соответствуют заданию и решениям владельца go 2; неверное значение останавливает сервис с именем ключа."""
 
 from __future__ import annotations
 
@@ -77,7 +77,7 @@ def test_cli_exits_2_on_configuration_error(
 def run_cli(
     monkeypatch: pytest.MonkeyPatch, outcome: BaseException | None, *, switched: bool = False, sent: bool = False
 ) -> int:
-    """``cli.main`` with the run replaced: it fills the report like the service does, then ends with ``outcome``."""
+    """``cli.main`` с подменённым прогоном: он заполняет отчёт, как это делает сервис, и завершается ``outcome``."""
     monkeypatch.setenv("WSE_CONFIG_DIR", str(CONFIG_DIR))
     monkeypatch.setenv("PG_PASSWORD", "placeholder")
 
@@ -119,7 +119,7 @@ def test_cli_interrupt_after_the_switch_says_the_new_index_serves(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     assert run_cli(monkeypatch, KeyboardInterrupt(), switched=True) == cli.EXIT_INTERRUPTED
-    assert "after the alias switch: wiki_pages_v1 serves" in capsys.readouterr().err  # JSON log on stderr
+    assert "after the alias switch: wiki_pages_v1 serves" in capsys.readouterr().err  # JSON-лог в stderr
 
 
 def test_cli_interrupt_during_the_switch_says_the_outcome_is_unknown(
@@ -140,9 +140,9 @@ def test_cli_interrupt_before_the_switch_says_the_alias_is_untouched(
 @pytest.mark.parametrize(
     ("env", "warned"),
     [
-        ({"INDEXER__INDEX__REPLICAS": "1"}, True),  # green waits for a replica a single node never assigns
+        ({"INDEXER__INDEX__REPLICAS": "1"}, True),  # green ждёт реплику, которую единственный узел никогда не назначит
         ({"INDEXER__INDEX__REPLICAS": "1", "INDEXER__INDEX__WAIT_FOR_STATUS": "yellow"}, False),
-        ({}, False),  # the repository config: 0 replicas, green
+        ({}, False),  # конфиг репозитория: 0 реплик, green
     ],
 )
 def test_replicas_with_green_are_a_startup_warning_not_an_error(env: dict[str, str], warned: bool) -> None:

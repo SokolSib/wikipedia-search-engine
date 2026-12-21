@@ -1,1 +1,1 @@
-"""External systems: Wikipedia over HTTP."""
+"""Внешние системы: Википедия по HTTP."""

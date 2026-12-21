@@ -1,4 +1,4 @@
-"""Sections shared by several services (``config/common.yaml``). A service schema composes the ones it uses."""
+"""Секции, общие для нескольких сервисов (``config/common.yaml``). Схема сервиса собирается из нужных ей."""
 
 from __future__ import annotations
 

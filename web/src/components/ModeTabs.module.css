@@ -1,11 +1,11 @@
 .tabs {
   display: flex;
   gap: 2px;
-  /* The base line is an inset shadow, not a border: the active tab's underline paints over it without a negative
-     margin. A -1px margin overflowed the box by 1px, and overflow-x: auto turns overflow-y into auto too, so the
-     browser drew a vertical scrollbar with arrows next to the tabs. */
+  /* Базовая линия — inset-тень, а не border: подчёркивание активной вкладки рисуется поверх неё без отрицательного
+     margin. Margin -1px вылезал за блок на 1px, а overflow-x: auto превращает в auto и overflow-y, поэтому
+     браузер рисовал вертикальную полосу прокрутки со стрелками рядом с вкладками. */
   box-shadow: inset 0 -1px 0 var(--line);
-  overflow-x: auto; /* narrow screens: the tabs scroll sideways */
+  overflow-x: auto; /* узкие экраны: вкладки прокручиваются вбок */
   overflow-y: hidden;
 }
 
@@ -24,7 +24,7 @@
 }
 
 .tab:focus-visible {
-  /* .tabs clips overflow (no scrollbar, see above): the global ring (offset 2px) would be cut, so draw it inside. */
+  /* .tabs обрезает overflow (без scrollbar, см. выше): глобальное кольцо (offset 2px) обрезалось бы — рисуем внутри. */
   outline-offset: -2px;
 }
 

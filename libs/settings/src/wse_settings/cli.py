@@ -1,4 +1,4 @@
-"""``python -m wse_settings show --service <name>`` — effective configuration with the source of each value."""
+"""``python -m wse_settings show --service <name>`` — итоговая конфигурация с источником каждого значения."""
 
 from __future__ import annotations
 

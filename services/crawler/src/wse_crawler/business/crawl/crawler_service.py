@@ -1,16 +1,18 @@
-"""Level-by-level BFS over Wikipedia articles (analysis D-go1-4, D-go1-6, D-go1-7).
+"""Поуровневый BFS по статьям Википедии (анализ D-go1-4, D-go1-6, D-go1-7).
 
-- Frontier: one level at a time; the next level is built from the links of the current one **in level order**, so the
-  set of pages does not depend on which worker finished first (only on failures and wiki redirects).
-- Page budget: a download starts only while ``stored + in flight < max_pages``; a failed download gives its slot back
-  to the next URL. ``max_pages`` is never exceeded, even with ``concurrency > 1``.
-- Deduplication: ``seen`` (URLs already queued) before a request, ``claimed`` (canonical URLs already handled) after it.
-  Wikipedia serves a wiki redirect with 200 at the alias URL, so the duplicate is only known from ``<link rel=canonical>``.
-- Resume: pages already in PostgreSQL are never downloaded again — their links come from the stored HTML, and their
-  depth is recomputed by this same BFS (the table has no depth column, owner decision D-go1-1 A). A page stored
-  through a wiki redirect is found by its alias too: the alias is read from the stored HTML ("Redirected from"),
-  so the alias is not requested again (owner decision after QA, D23).
-- Each new page is stored in its own short transaction: an interrupted run leaves consistent data and is resumable.
+- Фронтир: по одному уровню за раз; следующий уровень строится из ссылок текущего **в порядке уровня**, поэтому
+  набор страниц не зависит от того, какой воркер закончил первым (только от сбоев и вики-редиректов).
+- Бюджет страниц: скачивание начинается, только пока ``stored + in flight < max_pages``; неудачное скачивание отдаёт
+  свой слот следующему URL. ``max_pages`` никогда не превышается, даже при ``concurrency > 1``.
+- Дедупликация: ``seen`` (URL, уже поставленные в очередь) до запроса, ``claimed`` (уже обработанные канонические URL)
+  после него. Википедия отдаёт вики-редирект с 200 по URL алиаса, поэтому дубль виден только по
+  ``<link rel=canonical>``.
+- Возобновление: страницы, уже лежащие в PostgreSQL, повторно не скачиваются — их ссылки берутся из сохранённого HTML,
+  а глубина пересчитывается этим же BFS (в таблице нет колонки глубины, решение владельца D-go1-1 A). Страница,
+  сохранённая через вики-редирект, находится и по алиасу: алиас читается из сохранённого HTML ("Redirected from"),
+  так что алиас повторно не запрашивается (решение владельца после QA, D23).
+- Каждая новая страница сохраняется в своей короткой транзакции: прерванный запуск оставляет согласованные данные
+  и может быть возобновлён.
 """
 
 from __future__ import annotations
@@ -69,8 +71,8 @@ class WikiCrawlerService:
             if not level:
                 break
             if run.budget.exhausted:
-                # Keep walking: stored pages are restored (no network) so every depth is recomputed and reported;
-                # new URLs are refused by the budget without a request.
+                # Продолжаем обход: сохранённые страницы восстанавливаются (без сети), так что каждая глубина
+                # пересчитывается и попадает в отчёт; новые URL отсекаются бюджетом без запроса.
                 _log.info("page budget exhausted", extra={"depth": depth, "urls": len(level)})
             links = await self._visit_level(level, depth, run, report)
             level = self._next_level(links, run) if depth < self._limits.max_depth else []
@@ -81,7 +83,7 @@ class WikiCrawlerService:
 
     async def _visit_level(self, level: list[str], depth: int, run: _Run, report: CrawlReport) -> list[list[str]]:
         results: list[list[str]] = [[] for _ in level]
-        queue = iter(enumerate(level))  # shared by the workers; next() never awaits, so no two take the same URL
+        queue = iter(enumerate(level))  # общая для воркеров; next() без await, поэтому два воркера не возьмут один URL
 
         async def worker() -> None:
             for index, url in queue:
@@ -104,7 +106,7 @@ class WikiCrawlerService:
         return level
 
     async def _visit(self, url: str, depth: int, run: _Run, report: CrawlReport) -> list[str]:
-        if url in run.claimed:  # already handled as the canonical URL of an alias: no second request
+        if url in run.claimed:  # уже обработан как канонический URL алиаса: второго запроса нет
             return _skip(report, url, depth, SkipReason.DUPLICATE, level=logging.DEBUG)
         if (stored_url := url if url in run.stored else run.aliases.get(url)) is not None:
             return await self._restore(stored_url, depth, run, report, requested=url)
@@ -114,14 +116,14 @@ class WikiCrawlerService:
             return _skip(report, url, depth, SkipReason.LIMIT, level=logging.DEBUG)
         outcome = _Outcome()
         try:
-            if url in run.claimed:  # claimed by another worker while this one waited for a slot
+            if url in run.claimed:  # занят другим воркером, пока этот ждал слот
                 return _skip(report, url, depth, SkipReason.DUPLICATE, level=logging.DEBUG)
             return await self._download(url, depth, run, report, outcome)
         finally:
             await run.budget.release(saved=outcome.saved)
 
     async def _download(self, url: str, depth: int, run: _Run, report: CrawlReport, outcome: _Outcome) -> list[str]:
-        """Fetch, deduplicate by canonical URL, store. Called with a reserved budget slot."""
+        """Скачать, дедуплицировать по каноническому URL, сохранить. Вызывается с зарезервированным слотом бюджета."""
         report.requests += 1
         try:
             fetched = await self._fetcher.fetch(url)
@@ -146,14 +148,14 @@ class WikiCrawlerService:
             run.stored.add(canonical)
             report.saved.append(visited)
             _log.info("page saved", extra={"url": canonical, "depth": depth, "status": fetched.status})
-        else:  # alias of a page stored earlier (resume) or by a concurrent run: no new row, links still count
+        else:  # алиас страницы из прошлого (resume) или параллельного запуска: строки нет, ссылки учитываются
             report.restored.append(visited)
             _log.info("page already stored", extra={"url": canonical, "requested": url, "depth": depth})
         return self._links(parsed, fetched.final_url, canonical, depth, report)
 
     async def _restore(self, url: str, depth: int, run: _Run, report: CrawlReport, *, requested: str) -> list[str]:
-        """A page from an earlier run, reached by its own URL or by an alias known from the stored HTML (``requested``):
-        take its links from PostgreSQL, no request to Wikipedia."""
+        """Страница из прошлого запуска, достигнутая по своему URL или по алиасу, известному из сохранённого HTML
+        (``requested``): ссылки берутся из PostgreSQL, запроса к Википедии нет."""
         if requested != url:
             run.seen.add(url)
             if url in run.claimed:
@@ -162,7 +164,7 @@ class WikiCrawlerService:
                 )
         run.claimed.add(url)
         html = await self._pages.get_html(url)
-        if html is None:  # removed after list_urls(); not ours to re-download in this run
+        if html is None:  # удалена после list_urls(); перекачивать её в этом запуске не наша задача
             _log.warning("stored page disappeared", extra={"url": url, "depth": depth})
             return []
         parsed = parse_page(html, self._content_selector)
@@ -171,10 +173,10 @@ class WikiCrawlerService:
         return self._links(parsed, url, url, depth, report)
 
     async def _stored_aliases(self, stored: set[str]) -> dict[str, str]:
-        """Alias URL -> stored canonical URL, from the "Redirected from" mark the stored HTML carries.
+        """URL алиаса -> сохранённый канонический URL, по метке "Redirected from" в сохранённом HTML.
 
-        Reads every stored page once at start; fine for the course limits, a full-scale crawler would keep the alias
-        in its own table (crawler README, "what breaks at web scale").
+        Читает все сохранённые страницы один раз при старте; для лимитов курса этого хватает, полномасштабный crawler
+        хранил бы алиас в отдельной таблице (README crawler, "что ломается в масштабе веба").
         """
         aliases: dict[str, str] = {}
         for url in sorted(stored):
@@ -186,10 +188,10 @@ class WikiCrawlerService:
         return aliases
 
     def _canonical(self, parsed: ParsedPage, final_url: str) -> str | None:
-        """The page's own canonical link decides; only a page without one falls back to the final URL.
+        """Решает собственная canonical-ссылка страницы; только страница без неё откатывается на итоговый URL.
 
-        A canonical outside the articles (``Category:``, ``File:`` behind an ``Image:`` alias, another host) means the
-        page is not an article: ``None`` -> skipped as ``not_article``, never stored under the alias URL.
+        Canonical вне статей (``Category:``, ``File:`` за алиасом ``Image:``, другой хост) означает, что страница
+        не статья: ``None`` -> пропуск как ``not_article``, под URL алиаса она никогда не сохраняется.
         """
         if parsed.canonical_href:
             return self._normalizer.normalize(parsed.canonical_href, final_url)
@@ -197,35 +199,35 @@ class WikiCrawlerService:
 
     def _links(self, parsed: ParsedPage, base_url: str, own_url: str, depth: int, report: CrawlReport) -> list[str]:
         if depth >= self._limits.max_depth:
-            return []  # pages at max depth are stored, their links are not followed
-        links: dict[str, None] = {}  # ordered set
+            return []  # страницы на максимальной глубине сохраняются, их ссылки не обходятся
+        links: dict[str, None] = {}  # упорядоченное множество
         for href in parsed.hrefs:
             if href.startswith("#"):
-                continue  # in-page anchor (footnotes, sections): neither a link nor a filtered one
+                continue  # якорь внутри страницы (сноски, разделы): ни ссылка, ни отфильтрованная ссылка
             url = self._normalizer.normalize(href, base_url)
             if url is None:
                 report.filtered_links += 1
-            elif url != own_url:  # self-link
+            elif url != own_url:  # ссылка на себя
                 links[url] = None
         return list(links)
 
 
 @dataclass(slots=True)
 class _Outcome:
-    saved: bool = False  # a new row was inserted: the reserved slot is consumed, not returned
+    saved: bool = False  # вставлена новая строка: зарезервированный слот израсходован, а не возвращён
 
 
 @dataclass(slots=True)
 class _Run:
-    stored: set[str]  # canonical URLs in pages
+    stored: set[str]  # канонические URL в pages
     budget: _PageBudget
-    seen: set[str] = field(default_factory=set)  # URLs ever queued (requested and canonical)
-    claimed: set[str] = field(default_factory=set)  # canonical URLs whose page was handled in this run
-    aliases: dict[str, str] = field(default_factory=dict)  # alias URL -> stored canonical URL (from stored HTML)
+    seen: set[str] = field(default_factory=set)  # URL, когда-либо поставленные в очередь (запрошенные и канонические)
+    claimed: set[str] = field(default_factory=set)  # канонические URL, чья страница обработана в этом запуске
+    aliases: dict[str, str] = field(default_factory=dict)  # URL алиаса -> сохранённый канонический URL (из HTML)
 
 
 class _PageBudget:
-    """``stored + in_flight <= max_pages``: a request starts only with a free slot; a failed one returns it."""
+    """``stored + in_flight <= max_pages``: запрос стартует только при свободном слоте; неудачный его возвращает."""
 
     def __init__(self, max_pages: int, *, already_stored: int) -> None:
         self._max = max_pages

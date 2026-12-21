@@ -1,4 +1,4 @@
-"""Ports of the integration layer. Business code sees only these protocols."""
+"""Порты слоя integration. Бизнес-код видит только эти протоколы."""
 
 from __future__ import annotations
 
@@ -12,9 +12,9 @@ class EmbeddingModel(Protocol):
 
     @property
     def dims(self) -> int:
-        """Size of every vector the model returns."""
+        """Размер любого вектора, который возвращает модель."""
         ...
 
     async def encode(self, text: str) -> Sequence[float]:
-        """One vector for one text. CPU-bound work runs off the event loop."""
+        """Один вектор на один текст. CPU-bound работа выполняется вне event loop."""
         ...

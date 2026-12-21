@@ -1,4 +1,4 @@
-// The three modes side by side (owner's layout B): every article of any top page with its place in each list.
+// Три режима рядом (раскладка B владельца): каждая статья любой первой страницы с её местом в каждом списке.
 import { config } from '../config';
 import { safeArticleUrl } from '../domain/articles';
 import { SEARCH_MODES } from '../domain/modes';
@@ -46,7 +46,7 @@ export function CompareTable({ q }: { q: string }) {
       {pending && rows.length === 0 ? (
         <p className={resultStyles.summary}>{strings.results.loading}</p>
       ) : rows.length === 0 ? (
-        // Every failed mode already has its notice; "nothing found" only when no mode failed.
+        // У каждого упавшего режима уже есть своё уведомление; «ничего не найдено» — только если ни один режим не упал.
         failed.length === 0 && <Notice tone="info">{strings.results.nothing(q)}</Notice>
       ) : (
         <div className={styles.scroll}>

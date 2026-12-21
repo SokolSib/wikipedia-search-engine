@@ -1,4 +1,4 @@
-// Places of an article in each mode: badges of the hybrid list and the comparison table.
+// Места статьи в каждом режиме: бейджи гибридного списка и таблица сравнения.
 import type { SearchMode } from './modes';
 
 export interface Hit {
@@ -9,7 +9,7 @@ export interface Hit {
 
 export type Ranks = Partial<Record<SearchMode, number>>;
 
-/** url -> place from 1, in the order of the list. */
+/** url -> место начиная с 1, в порядке списка. */
 export function rankMap(hits: readonly Hit[]): Map<string, number> {
   return new Map(hits.map((hit, index) => [hit.url, index + 1]));
 }
@@ -21,8 +21,8 @@ export interface CompareRow {
 }
 
 /**
- * Rows of the comparison: every article of the first `shown` places of any mode, with its place in each full list
- * (so an article 12th by BM25 shows 12, not a dash). Ordered by its best place, then by title.
+ * Строки сравнения: каждая статья из первых `shown` мест любого режима, с её местом в каждом полном списке
+ * (так статья 12-я по BM25 показывает 12, а не прочерк). Порядок — по лучшему месту, затем по заголовку.
  */
 export function compareRows(lists: Partial<Record<SearchMode, readonly Hit[]>>, shown: number): CompareRow[] {
   const maps = Object.fromEntries(Object.entries(lists).map(([mode, hits]) => [mode, rankMap(hits ?? [])])) as Partial<

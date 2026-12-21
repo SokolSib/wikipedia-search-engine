@@ -1,11 +1,11 @@
-"""Composition root: the only place that knows the implementations and wires them (architecture.md §4, host).
+"""Composition root: единственное место, которое знает реализации и связывает их (architecture.md §4, host).
 
-Lifetime: one Elasticsearch client (connection pool) and one gRPC channel to embedding-service per process, closed on
-shutdown.
-Warmup: Elasticsearch must answer, otherwise the service does not start. A missing alias does not stop the start
-(the indexer may still be running in docker compose): ``/ready`` reports it and ``/search`` answers 503 (D-go3-5 B).
-embedding-service is not waited for either (D-go5-5 B): ``/ready`` and ``/semantic``/``/hybrid`` report it, ``/search``
-works without it.
+Время жизни: один клиент Elasticsearch (пул соединений) и один gRPC-канал к embedding-service на процесс, закрываются
+при остановке.
+Warmup: Elasticsearch обязан ответить, иначе сервис не стартует. Отсутствие alias старт не останавливает
+(индексатор может ещё работать в docker compose): ``/ready`` сообщает об этом, а ``/search`` отвечает 503
+(D-go3-5 B). embedding-service тоже не ждём (D-go5-5 B): ``/ready`` и ``/semantic``/``/hybrid`` сообщают о нём,
+``/search`` работает без него.
 """
 
 from __future__ import annotations
@@ -109,8 +109,8 @@ async def build_services(settings: SearchApiSettings) -> AsyncIterator[Services]
     async with AsyncExitStack() as stack:
         client = AsyncElasticsearch(
             settings.elasticsearch.url,
-            request_timeout=settings.elasticsearch.request_timeout_s,  # warmup and /ready
-            max_retries=0,  # no retries between services (architecture.md §4 integration)
+            request_timeout=settings.elasticsearch.request_timeout_s,  # warmup и /ready
+            max_retries=0,  # без ретраев между сервисами (architecture.md §4 integration)
             connections_per_node=settings.search.connections_per_node,
         )
         stack.push_async_callback(client.close)
@@ -118,9 +118,9 @@ async def build_services(settings: SearchApiSettings) -> AsyncIterator[Services]
             client,
             alias=settings.index.alias,
             request_timeout_s=settings.search.request_timeout_ms / 1000,
-            embedding_dims=EMBEDDING_DIMS,  # /ready compares it with the dims of the index mapping
+            embedding_dims=EMBEDDING_DIMS,  # /ready сверяет его с dims в mapping индекса
         )
-        version = await index.ping()  # warmup: raises SearchUnavailableError, the start fails
+        version = await index.ping()  # warmup: бросает SearchUnavailableError, старт падает
         embedding = settings.embedding
         channel = open_channel(embedding.address, max_message_mb=embedding.max_message_mb)
         stack.push_async_callback(channel.close)

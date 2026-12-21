@@ -1,11 +1,11 @@
-# Whole stack in containers: postgres and elasticsearch, one-shot migrations, crawler and indexer, embedding-service,
-# search-api and web (the React UI behind nginx, http://localhost:8080; /api goes to search-api).
-# Usage: cp .env.example .env (set PG_PASSWORD) && docker compose up -d
-# The first `up` also runs crawler and then indexer once (~1-2 min): until the indexer exits search answers 503
-# index_unavailable. Wait for it with `docker compose wait indexer` (exit code 0 = index built) or follow
-# `docker compose logs -f indexer`.
-# Ports are published on 127.0.0.1 only: Elasticsearch runs without security (local single node, docs/decisions.md).
-# Configuration: config/*.yaml baked into images; differences (hosts) come from env <SERVICE>__<SECTION>__<KEY>.
+# Весь стек в контейнерах: postgres и elasticsearch, разовые миграции, crawler и indexer, embedding-service,
+# search-api и web (React UI за nginx, http://localhost:8080; /api уходит в search-api).
+# Использование: cp .env.example .env (задать PG_PASSWORD) && docker compose up -d
+# Первый `up` также один раз запускает crawler, а затем indexer (~1-2 мин): пока indexer не завершится, поиск отвечает
+# 503 index_unavailable. Дождаться его можно через `docker compose wait indexer` (код выхода 0 = индекс построен)
+# или следить за `docker compose logs -f indexer`.
+# Порты публикуются только на 127.0.0.1: Elasticsearch работает без security (локальный single node, docs/decisions.md).
+# Конфигурация: config/*.yaml запекаются в образы; различия (хосты) приходят из env <SERVICE>__<SECTION>__<KEY>.
 
 name: wikipedia-search-engine
 
@@ -28,7 +28,7 @@ services:
     image: docker.elastic.co/elasticsearch/elasticsearch:9.6.0
     environment:
       discovery.type: single-node
-      xpack.security.enabled: "false"   # local single node only, same as the portable stack (README)
+      xpack.security.enabled: "false"   # только локальный single node, как и в переносном стеке (README)
       xpack.ml.enabled: "false"
       ES_JAVA_OPTS: -Xms1g -Xmx1g
     ports: ["127.0.0.1:9200:9200"]
@@ -51,7 +51,7 @@ services:
       postgres:
         condition: service_healthy
     restart: "no"
-    # Services depend on it with `condition: service_completed_successfully`.
+    # Сервисы зависят от него через `condition: service_completed_successfully`.
 
   crawler:
     build:
@@ -64,7 +64,7 @@ services:
     depends_on:
       migrations:
         condition: service_completed_successfully
-    restart: "no"   # one-shot: crawls up to crawl.max_pages and exits; a rerun downloads only what is missing
+    restart: "no"   # разовый: обходит до crawl.max_pages страниц и завершается; повторный запуск докачивает только недостающее
 
   indexer:
     build:
@@ -78,12 +78,12 @@ services:
       PG_PASSWORD: ${PG_PASSWORD:?set PG_PASSWORD in .env}
     depends_on:
       crawler:
-        condition: service_completed_successfully   # indexes what the crawler stored, not a half-filled table
+        condition: service_completed_successfully   # индексирует то, что сохранил crawler, а не наполовину заполненную таблицу
       elasticsearch:
         condition: service_healthy
       embedding-service:
-        condition: service_healthy                  # vectors over gRPC (HW Embedding Service)
-    restart: "no"   # one-shot: builds wiki_pages_v<N> from pages and switches the alias; rerun: `docker compose run --rm --no-deps indexer`
+        condition: service_healthy                  # векторы по gRPC (ДЗ Embedding Service)
+    restart: "no"   # разовый: строит wiki_pages_v<N> из pages и переключает alias; перезапуск: `docker compose run --rm --no-deps indexer`
 
   embedding-service:
     build:
@@ -91,8 +91,8 @@ services:
       dockerfile: services/embedding_service/Dockerfile
     image: wse/embedding-service:local
     ports: ["127.0.0.1:50051:50051"]
-    restart: unless-stopped          # long-lived; healthcheck grpc.health.v1 from the Dockerfile (SERVING after warmup)
-    stop_grace_period: 15s           # > server.graceful_shutdown_s (10), before SIGKILL
+    restart: unless-stopped          # долгоживущий; healthcheck grpc.health.v1 из Dockerfile (SERVING после прогрева)
+    stop_grace_period: 15s           # > server.graceful_shutdown_s (10), до SIGKILL
 
   search-api:
     build:
@@ -101,26 +101,26 @@ services:
     image: wse/search-api:local
     environment:
       SEARCH_API__ELASTICSEARCH__URL: http://elasticsearch:9200
-      SEARCH_API__EMBEDDING__ADDRESS: embedding-service:50051   # /semantic, /hybrid: query vector over gRPC
+      SEARCH_API__EMBEDDING__ADDRESS: embedding-service:50051   # /semantic, /hybrid: вектор запроса по gRPC
     ports: ["127.0.0.1:8000:8000"]
     depends_on:
       elasticsearch:
-        condition: service_healthy   # not the indexer: until the alias exists /ready = 503, /search = 503 index_unavailable
+        condition: service_healthy   # не indexer: пока alias нет, /ready = 503, /search = 503 index_unavailable
       embedding-service:
-        condition: service_started   # not healthy: /search must work even if the model never loads (D44); /ready shows it
-    restart: unless-stopped          # long-lived; healthcheck GET /health from the Dockerfile
-    stop_grace_period: 15s           # > server.graceful_shutdown_s (10) + closing the ES client, before SIGKILL
+        condition: service_started   # не healthy: /search должен работать, даже если модель так и не загрузится (D44); это видно в /ready
+    restart: unless-stopped          # долгоживущий; healthcheck GET /health из Dockerfile
+    stop_grace_period: 15s           # > server.graceful_shutdown_s (10) + закрытие клиента ES, до SIGKILL
 
-  web:                               # go 6: React UI; open http://localhost:8080
+  web:                               # go 6: React UI; открыть http://localhost:8080
     build:
       context: .
-      dockerfile: web/Dockerfile     # context limited by web/Dockerfile.dockerignore
+      dockerfile: web/Dockerfile     # контекст ограничен web/Dockerfile.dockerignore
     image: wse/web:local
     ports: ["127.0.0.1:8080:8080"]
     depends_on:
       search-api:
-        condition: service_started   # start order only: nginx resolves search-api per request; the UI shows when the API is down
-    restart: unless-stopped          # healthcheck GET /healthz from the Dockerfile
+        condition: service_started   # только порядок старта: nginx резолвит search-api на каждый запрос; UI показывает, когда API недоступен
+    restart: unless-stopped          # healthcheck GET /healthz из Dockerfile
 
 volumes:
   pgdata:

@@ -1,4 +1,4 @@
-"""Normalization and the Elasticsearch query: pure functions, no Elasticsearch (lesson 4 checklist)."""
+"""Нормализация и запрос в Elasticsearch: чистые функции, без Elasticsearch (чек-лист урока 4)."""
 
 from __future__ import annotations
 
@@ -17,12 +17,12 @@ from wse_search_api.domain.query import Bm25Params, MultiMatchType, Operator, Se
     [
         ("  distributed   systems ", "distributed systems"),
         ("a\tb\nc\r\nd", "a b c d"),
-        ("x\x00y\x1fz\u2028w", "x y z w"),  # control characters and line separators become spaces
-        ("co\u00adoperation", "cooperation"),  # format characters (soft hyphen, zero width) are removed: no word split
+        ("x\x00y\x1fz\u2028w", "x y z w"),  # управляющие символы и разделители строк становятся пробелами
+        ("co\u00adoperation", "cooperation"),  # символы формата (мягкий перенос, zero width) удаляются, слово цело
         ("zero\u200bwidth", "zerowidth"),
         ("Cafe\u0301", "Café"),  # NFC
         ("   ", ""),
-        ("C# .NET", "C# .NET"),  # case and punctuation stay with the analyzer
+        ("C# .NET", "C# .NET"),  # регистр и пунктуация остаются за анализатором
     ],
 )
 def test_normalize_query(raw: str, expected: str) -> None:
@@ -33,12 +33,12 @@ def test_normalize_query(raw: str, expected: str) -> None:
     ("text", "terms"),
     [
         ("how search engines work", 4),
-        ("a-b-c-d-e-f", 6),  # the standard analyzer splits on hyphens: the limit must not be bypassed
-        ("计算机科学历史", 7),  # one token per Han character
+        ("a-b-c-d-e-f", 6),  # анализатор standard режет по дефисам: лимит нельзя обойти
+        ("计算机科学历史", 7),  # по токену на каждый символ Han
         ("C# .NET", 2),
         ("snake_case", 1),
-        ("हिन्दी भाषा", 2),  # Devanagari vowel signs and virama (M*) are inside the word, not separators
-        ("مَكْتَبَةٌ عَرَبِيَّةٌ", 2),  # Arabic harakat (Mn)
+        ("हिन्दी भाषा", 2),  # огласовки и вирама деванагари (M*) — внутри слова, а не разделители
+        ("مَكْتَبَةٌ عَرَبِيَّةٌ", 2),  # арабские харакаты (Mn)
     ],
 )
 def test_count_terms_like_the_standard_analyzer(text: str, terms: int) -> None:

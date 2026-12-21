@@ -1,6 +1,6 @@
-"""Settings schema of the indexer: ``config/common.yaml`` + ``config/indexer.yaml`` + env ``INDEXER__<SECTION>__<KEY>``.
+"""Схема настроек индексатора: ``config/common.yaml`` + ``config/indexer.yaml`` + env ``INDEXER__<SECTION>__<KEY>``.
 
-Every key, its default, range and when it applies: ``docs/tuning.md`` (section Indexer).
+Каждый ключ, его умолчание, диапазон и когда он применяется: ``docs/tuning.md`` (раздел Indexer).
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ class HealthStatus(StrEnum):
 
 
 class IndexSection(SettingsModel):
-    alias: str = Field(pattern=r"^[a-z0-9][a-z0-9_\-]*$")  # Elasticsearch index names are lower case
+    alias: str = Field(pattern=r"^[a-z0-9][a-z0-9_\-]*$")  # имена индексов Elasticsearch — в нижнем регистре
     keep_previous: int = Field(ge=0, le=5)
     analyzer: Analyzer
     synonyms: list[str]
@@ -70,8 +70,8 @@ class BodySection(SettingsModel):
 
 
 class EmbeddingSection(SettingsModel):
-    address: str = Field(pattern=r"^[^\s:]+:[0-9]{1,5}$")  # host:port of embedding-service (config/common.yaml)
-    text_source: TextSource  # owner decision go 4 (D-go4-1 B): title + lead paragraphs
+    address: str = Field(pattern=r"^[^\s:]+:[0-9]{1,5}$")  # host:port embedding-service (config/common.yaml)
+    text_source: TextSource  # решение владельца go 4 (D-go4-1 B): title + вводные абзацы
     max_chars: int = Field(ge=100, le=20_000)
     concurrency: int = Field(ge=1, le=32)
     timeout_s: float = Field(gt=0, le=120)
@@ -80,8 +80,8 @@ class EmbeddingSection(SettingsModel):
 
 
 class VectorsSection(SettingsModel):
-    dims: int = Field(ge=1, le=4096)  # dense_vector.dims; the start fails when embedding-service returns another size
-    index_type: VectorIndexType  # owner decision go 4 (D-go4-4 A): hnsw, no quantization
+    dims: int = Field(ge=1, le=4096)  # dense_vector.dims; старт падает, если embedding-service вернёт другой размер
+    index_type: VectorIndexType  # решение владельца go 4 (D-go4-4 A): hnsw, без квантизации
     hnsw_m: int = Field(ge=2, le=512)
     hnsw_ef_construction: int = Field(ge=10, le=3200)
 
@@ -99,10 +99,11 @@ class IndexerSettings(SettingsModel):
 
 
 def config_warnings(settings: IndexerSettings) -> list[str]:
-    """Valid but suspicious combinations, logged at the start. Not errors: they depend on the cluster, not the file."""
+    """Допустимые, но подозрительные сочетания, пишутся в лог на старте. Не ошибки: зависят от кластера, не от файла."""
     warnings: list[str] = []
     if settings.index.replicas > 0 and settings.index.wait_for_status is HealthStatus.GREEN:
-        # Green needs every replica assigned, i.e. a node per copy: fine on a cluster, a sure timeout on one node.
+        # Green требует назначения всех реплик, т. е. узла на копию: на кластере нормально,
+        # на одном узле — верный timeout.
         warnings.append(
             f"index.replicas = {settings.index.replicas} with index.wait_for_status = green: on a single-node "
             f"Elasticsearch the index never becomes green and every run fails after index.ready_timeout_s"

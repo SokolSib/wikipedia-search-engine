@@ -1,4 +1,4 @@
-"""One canonical form per article before deduplication (analysis D-go1-4)."""
+"""Одна каноническая форма на статью до дедупликации (анализ D-go1-4)."""
 
 from __future__ import annotations
 
@@ -14,18 +14,18 @@ N = UrlNormalizer("en.wikipedia.org", NAMESPACES)
     ("href", "expected"),
     [
         ("https://en.wikipedia.org/wiki/Apache_Lucene", "https://en.wikipedia.org/wiki/Apache_Lucene"),
-        ("/wiki/Apache_Lucene", "https://en.wikipedia.org/wiki/Apache_Lucene"),  # root-relative
-        ("./Apache_Lucene", "https://en.wikipedia.org/wiki/Apache_Lucene"),  # page-relative (Parsoid HTML)
-        ("http://en.wikipedia.org/wiki/Lucene", "https://en.wikipedia.org/wiki/Lucene"),  # scheme unified
-        ("/wiki/Search_engine#History", "https://en.wikipedia.org/wiki/Search_engine"),  # fragment dropped
-        ("/wiki/search_engine", "https://en.wikipedia.org/wiki/Search_engine"),  # first letter upper-case
-        ("/wiki/Search%20engine", "https://en.wikipedia.org/wiki/Search_engine"),  # space -> underscore
-        ("/wiki/Search__engine_", "https://en.wikipedia.org/wiki/Search_engine"),  # underscores collapsed
-        ("/wiki/Elastic_%28company%29", "https://en.wikipedia.org/wiki/Elastic_(company)"),  # MediaWiki encoding
+        ("/wiki/Apache_Lucene", "https://en.wikipedia.org/wiki/Apache_Lucene"),  # относительно корня
+        ("./Apache_Lucene", "https://en.wikipedia.org/wiki/Apache_Lucene"),  # относительно страницы (HTML Parsoid)
+        ("http://en.wikipedia.org/wiki/Lucene", "https://en.wikipedia.org/wiki/Lucene"),  # схема унифицирована
+        ("/wiki/Search_engine#History", "https://en.wikipedia.org/wiki/Search_engine"),  # фрагмент отброшен
+        ("/wiki/search_engine", "https://en.wikipedia.org/wiki/Search_engine"),  # первая буква заглавная
+        ("/wiki/Search%20engine", "https://en.wikipedia.org/wiki/Search_engine"),  # пробел -> подчёркивание
+        ("/wiki/Search__engine_", "https://en.wikipedia.org/wiki/Search_engine"),  # подчёркивания схлопнуты
+        ("/wiki/Elastic_%28company%29", "https://en.wikipedia.org/wiki/Elastic_(company)"),  # кодирование MediaWiki
         ("/wiki/C%2B%2B", "https://en.wikipedia.org/wiki/C%2B%2B"),
         ("/wiki/Caf%C3%A9", "https://en.wikipedia.org/wiki/Caf%C3%A9"),
-        ("/wiki/Café", "https://en.wikipedia.org/wiki/Caf%C3%A9"),  # decoded and encoded the same way
-        ("/wiki/Star_Wars:_Episode_IV", "https://en.wikipedia.org/wiki/Star_Wars:_Episode_IV"),  # colon in article
+        ("/wiki/Café", "https://en.wikipedia.org/wiki/Caf%C3%A9"),  # декодируется и кодируется одинаково
+        ("/wiki/Star_Wars:_Episode_IV", "https://en.wikipedia.org/wiki/Star_Wars:_Episode_IV"),  # двоеточие в статье
         ("/wiki/AC/DC", "https://en.wikipedia.org/wiki/AC/DC"),
     ],
 )
@@ -38,22 +38,22 @@ def test_article_urls_are_normalised(href: str, expected: str) -> None:
     [
         "/wiki/Special:Random",
         "/wiki/Special%3ARandom",
-        "/wiki/special:Random",  # namespaces are case-insensitive
+        "/wiki/special:Random",  # namespace регистронезависимы
         "./Category:Search_engines",
         "/wiki/File:Logo.svg",
         "/wiki/Talk:Elasticsearch",
-        "/wiki/User_talk:Someone",  # every "<Namespace> talk"
+        "/wiki/User_talk:Someone",  # любой "<Namespace> talk"
         "/wiki/Wikipedia_talk:About",
         "/wiki/Template:Infobox",
         "/w/index.php?title=Elasticsearch&action=edit",
         "/wiki/Elasticsearch?action=history",  # query string
-        "https://de.wikipedia.org/wiki/Elasticsearch",  # other language
+        "https://de.wikipedia.org/wiki/Elasticsearch",  # другой язык
         "https://www.elastic.co/",
         "mailto:someone@example.org",
         "/wiki/",
         "/wiki/%20",
         "javascript:void(0)",
-        "http://[::1",  # malformed
+        "http://[::1",  # некорректный
     ],
 )
 def test_non_articles_are_rejected(href: str) -> None:

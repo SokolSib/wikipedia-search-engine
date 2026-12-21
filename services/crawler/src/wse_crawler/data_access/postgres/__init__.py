@@ -1,1 +1,1 @@
-"""PostgreSQL implementation of the page DAO; SQL lives in ``scripts/``."""
+"""Реализация DAO страниц на PostgreSQL; SQL лежит в ``scripts/``."""

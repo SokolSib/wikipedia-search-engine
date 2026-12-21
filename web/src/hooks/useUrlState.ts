@@ -1,4 +1,4 @@
-// Search state from the address bar; navigate() pushes a history entry so Back returns to the previous search.
+// Состояние поиска из адресной строки; navigate() добавляет запись в историю, чтобы Back возвращал к прошлому поиску.
 import { useCallback, useSyncExternalStore } from 'react';
 import { config } from '../config';
 import { parseSearchState, toSearchString, type SearchState } from '../domain/urlState';

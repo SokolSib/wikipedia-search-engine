@@ -1,12 +1,13 @@
-"""``SearchIndex`` on Elasticsearch 9 (``AsyncElasticsearch``, one client per process, created in ``host``).
+"""``SearchIndex`` на Elasticsearch 9 (``AsyncElasticsearch``, один клиент на процесс, создаётся в ``host``).
 
-Two time limits (analysis D-go3-6): ``timeout`` inside the body bounds the search on the shards (Elasticsearch then
-answers ``timed_out: true`` with partial hits — rejected here as a timeout, partial ranking is not served; failed shards
-are rejected the same way), and the client ``request_timeout`` bounds the whole HTTP call. No retries between services
-(architecture.md §4, integration).
+Два лимита времени (analysis D-go3-6): ``timeout`` внутри тела ограничивает поиск на шардах (Elasticsearch тогда
+отвечает ``timed_out: true`` с частью хитов — здесь это отклоняется как таймаут, частичное ранжирование не отдаём;
+сбойные шарды отклоняются так же), а ``request_timeout`` клиента ограничивает весь HTTP-вызов. Без ретраев между
+сервисами (architecture.md §4, integration).
 
-``total`` is exact up to 10 000 hits (the Elasticsearch default ``track_total_hits``); beyond that it is a lower bound.
-Counting exactly costs a full pass over the matches, not worth it for a search page (index of ~100 docs in go 3).
+``total`` точен до 10 000 хитов (умолчание Elasticsearch ``track_total_hits``); дальше это нижняя граница.
+Точный подсчёт стоит полного прохода по совпадениям, для страницы поиска оно того не стоит (индекс ~100 документов
+в go 3).
 """
 
 from __future__ import annotations
@@ -27,11 +28,11 @@ from wse_search_api.domain.errors import (
 from wse_search_api.domain.result import Readiness, SearchHit, SearchPage
 from wse_search_api.domain.suggestion import SuggestedArticle, SuggestPage, TermCorrection
 
-# JSON keys of the _search body that are Python keywords or reserved in the client signature.
+# JSON-ключи тела _search, которые являются ключевыми словами Python или заняты в сигнатуре клиента.
 _CLIENT_ARGUMENTS = {"from": "from_", "_source": "source"}
-# Elasticsearch is overloaded (rejected execution, circuit breaker) or not ready: retryable, not a bad request.
+# Elasticsearch перегружен (rejected execution, circuit breaker) или не готов: можно повторить, запрос не плохой.
 _UNAVAILABLE_STATUSES = frozenset({429, 503})
-_EMBEDDING_FIELD = "embedding"  # dense_vector field of the contract (wse_contracts.index_schema.FIELDS)
+_EMBEDDING_FIELD = "embedding"  # поле dense_vector из контракта (wse_contracts.index_schema.FIELDS)
 _log = logging.getLogger(__name__)
 
 
@@ -39,8 +40,9 @@ class EsSearchIndex:
     def __init__(
         self, client: AsyncElasticsearch, *, alias: str, request_timeout_s: float, embedding_dims: int
     ) -> None:
-        """``embedding_dims``: size of the query vectors search-api accepts from embedding-service; ``/ready`` compares
-        it with ``dims`` of the index mapping, which the indexer writes from its own config (``vectors.dims``)."""
+        """``embedding_dims``: размерность векторов запроса, которые search-api принимает от embedding-service;
+        ``/ready`` сверяет её с ``dims`` в mapping индекса, которые индексатор пишет из своего конфига
+        (``vectors.dims``)."""
         self._es = client
         self._alias = alias
         self._request_timeout_s = request_timeout_s
@@ -51,7 +53,7 @@ class EsSearchIndex:
         return self._alias
 
     async def ping(self) -> str:
-        """Warmup: the cluster answers; returns its version."""
+        """Warmup: кластер отвечает; возвращает его версию."""
         try:
             info = await self._es.info()
         except (TransportError, ApiError) as exc:
@@ -84,7 +86,7 @@ class EsSearchIndex:
         return SuggestPage(articles=articles, corrections=corrections, took_ms=int(response["took"]))
 
     async def _run(self, body: Mapping[str, Any]) -> Mapping[str, Any]:
-        """One ``_search`` against the alias; client and partial-result failures become ``SearchError`` subclasses."""
+        """Один ``_search`` по alias; сбои клиента и частичные результаты превращаются в подклассы ``SearchError``."""
         arguments = {_CLIENT_ARGUMENTS.get(key, key): value for key, value in body.items()}
         try:
             response = await self._es.options(request_timeout=self._request_timeout_s).search(
@@ -93,11 +95,11 @@ class EsSearchIndex:
         except NotFoundError as exc:
             raise IndexUnavailableError(f"index '{self._alias}' does not exist: run the indexer") from exc
         except ConnectionTimeout as exc:
-            # Also a connect timeout or a wait for a free pooled connection: the client cannot tell them apart.
+            # Это и таймаут соединения, и ожидание свободного соединения из пула: клиент их не различает.
             _log.warning("elasticsearch timeout", extra={"error": str(exc)})
             raise SearchTimeoutError(f"Elasticsearch did not answer in {self._request_timeout_s:g} s") from exc
         except TransportError as exc:
-            _log.warning("elasticsearch unreachable", extra={"error": str(exc)})  # may name hosts: log, not client
+            _log.warning("elasticsearch unreachable", extra={"error": str(exc)})  # возможны хосты: в лог, не клиенту
             raise SearchUnavailableError("Elasticsearch is unreachable") from exc
         except ApiError as exc:
             _log.warning("elasticsearch error", extra={"status": exc.meta.status, "error": str(exc)})
@@ -108,18 +110,18 @@ class EsSearchIndex:
             raise SearchTimeoutError(f"the search exceeded {body.get('timeout')} on the shards")
         if failed := int(response.get("_shards", {}).get("failed", 0)):
             raise SearchBackendError(f"the search failed on {failed} shard(s): partial results are not served")
-        return cast("Mapping[str, Any]", response)  # ObjectApiResponse reads like the JSON body
+        return cast("Mapping[str, Any]", response)  # ObjectApiResponse читается как JSON-тело
 
     async def readiness(self) -> Readiness:
         checks = {"elasticsearch": "ok", "index": "ok"}
         try:
-            # the search timeout, not the client default (10 s): a probe must not hang longer than a search
+            # таймаут поиска, а не умолчание клиента (10 s): проба не должна висеть дольше поиска
             mappings = await self._es.options(request_timeout=self._request_timeout_s).indices.get_mapping(
                 index=self._alias
             )
         except NotFoundError:
             checks["index"] = f"alias '{self._alias}' does not exist (run the indexer)"
-        except ApiError as exc:  # Elasticsearch answered: name the status, "unreachable" would mislead
+        except ApiError as exc:  # Elasticsearch ответил: называем статус, "unreachable" ввёл бы в заблуждение
             _log.warning("readiness: elasticsearch error", extra={"status": exc.meta.status, "error": str(exc)})
             checks["elasticsearch"] = f"error ({exc.meta.status})"
             checks["index"] = "unknown"
@@ -132,8 +134,8 @@ class EsSearchIndex:
         return Readiness(checks=checks)
 
     def _index_check(self, mappings: Mapping[str, Any]) -> str:
-        """Schema version of the contract, then ``embedding.dims`` = the size of the query vectors: a mismatch would
-        fail every ``/semantic`` and ``/hybrid`` call with 502, ``/ready`` names it instead."""
+        """Версия схемы из контракта, затем ``embedding.dims`` = размерность векторов запроса: расхождение уронило бы
+        каждый вызов ``/semantic`` и ``/hybrid`` с 502, вместо этого его называет ``/ready``."""
         versions = {
             name: mapping.get("mappings", {}).get("_meta", {}).get("schema_version")
             for name, mapping in mappings.items()

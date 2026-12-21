@@ -1,4 +1,4 @@
-// The page against a fake search-api (fetch stubbed): modes, URL state, paging, suggestions, errors, theme.
+// Страница против фейкового search-api (fetch подменён): режимы, состояние URL, пагинация, подсказки, ошибки, тема.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -156,9 +156,9 @@ describe('suggestions', () => {
 
     const list = await screen.findByRole('listbox');
     expect(await within(list).findByText('Apache Lucene')).toBeInTheDocument();
-    expect(within(list).getAllByRole('option')).toHaveLength(4); // 1 article + 3 modes
+    expect(within(list).getAllByRole('option')).toHaveLength(4); // 1 статья + 3 режима
 
-    await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{Enter}'); // article, bm25, semantic
+    await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{Enter}'); // статья, bm25, semantic
     await waitFor(() => expect(window.location.search).toBe('?q=apache+l&mode=semantic'));
   });
 
@@ -286,7 +286,7 @@ describe('deep review fixes', () => {
     await user.type(box, 'elasticsearh');
     expect(await screen.findByText('elasticsearch')).toBeInTheDocument();
 
-    // the next answer hangs: the old fix must not stay offered for "elasticsearh d"
+    // следующий ответ зависает: старое исправление не должно оставаться в предложениях для "elasticsearh d"
     vi.stubGlobal(
       'fetch',
       vi.fn(
@@ -320,7 +320,7 @@ describe('final review fixes', () => {
     const list = screen.getByRole('link', { name: 'Bm 1' }).closest('ol')!;
     expect(list).toHaveAttribute('start', '1');
 
-    // page 2 hangs: page 1 stays on screen (keepPreviousData) and must keep the numbers 1-10
+    // страница 2 зависает: страница 1 остаётся на экране (keepPreviousData) и должна сохранить номера 1-10
     const fetchPage1 = globalThis.fetch;
     vi.stubGlobal(
       'fetch',

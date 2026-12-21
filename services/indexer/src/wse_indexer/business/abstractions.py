@@ -1,5 +1,5 @@
-"""Business services of the indexer. ``Indexer.Run(ctx) error`` of the assignment maps to ``run()``:
-the error is an exception (``IndexerError``), the result is a report."""
+"""Бизнес-сервисы индексатора. ``Indexer.Run(ctx) error`` из задания соответствует ``run()``:
+ошибка — исключение (``IndexerError``), результат — отчёт."""
 
 from __future__ import annotations
 

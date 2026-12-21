@@ -101,7 +101,7 @@ async def test_migration_missing_in_code_is_detected(conninfo: str, pkg: Migrati
 
 async def test_migration_older_than_applied_is_never_applied(conninfo: str, pkg: MigrationPackage) -> None:
     await runner(conninfo, pkg).up()
-    late = "Mg20261221000000_CreateTable_Late"  # e.g. a branch merged after newer migrations were applied
+    late = "Mg20261221000000_CreateTable_Late"  # напр. ветку влили после того, как более новые миграции применены
     pkg.add(late, sql="CREATE TABLE late (id INT);\n")
 
     states = {s.name: s.state for s in await runner(conninfo, pkg).status()}
@@ -140,14 +140,14 @@ async def test_concurrent_runs_apply_each_migration_once(conninfo: str, pkg: Mig
 
 @pytest.fixture
 def cli_env(pg_database: PostgresSettings, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    monkeypatch.chdir(Path(__file__).parents[4])  # repository root: config/ is found from cwd
+    monkeypatch.chdir(Path(__file__).parents[4])  # корень репозитория: config/ находится от cwd
     for key in ("host", "port", "user", "database"):
         monkeypatch.setenv(f"MIGRATIONS__POSTGRES__{key.upper()}", str(getattr(pg_database, key)))
     monkeypatch.setenv("MIGRATIONS__LOGGING__FORMAT", "text")
     root = logging.getLogger()
     handlers, level = list(root.handlers), root.level
     yield
-    root.handlers[:] = handlers  # the CLI configures logging for the process
+    root.handlers[:] = handlers  # CLI настраивает логирование на весь процесс
     root.setLevel(level)
 
 
@@ -158,6 +158,6 @@ def test_cli_up_and_verify_on_real_versions(cli_env: None, capsys: pytest.Captur
 
 
 def test_cli_exits_1_when_database_is_unreachable(cli_env: None, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("MIGRATIONS__POSTGRES__PORT", "1")  # nothing listens there
+    monkeypatch.setenv("MIGRATIONS__POSTGRES__PORT", "1")  # там никто не слушает
     monkeypatch.setenv("MIGRATIONS__POSTGRES__CONNECT_TIMEOUT_S", "2")
     assert cli.main(["status"]) == 1

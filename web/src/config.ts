@@ -1,4 +1,4 @@
-// Values of config/web.yaml, checked by tooling/webConfig.ts and inlined by Vite at build time (define).
+// Значения config/web.yaml, проверенные tooling/webConfig.ts и встроенные Vite при сборке (define).
 import type { SearchMode } from './domain/modes';
 
 export interface WebConfig {

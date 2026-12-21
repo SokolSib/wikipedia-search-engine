@@ -1,4 +1,4 @@
-"""The FastAPI application: routers + error handlers. ``host`` supplies the service through ``service_lifespan``."""
+"""Приложение FastAPI: роутеры + обработчики ошибок. ``host`` передаёт сервис через ``service_lifespan``."""
 
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ from wse_search_api.business.abstractions import (
 
 @dataclass(frozen=True, slots=True)
 class Services:
-    """What ``host`` builds once per process and the routers use."""
+    """То, что ``host`` собирает один раз на процесс и чем пользуются роутеры."""
 
     search: SearchService
     semantic: SemanticSearchService

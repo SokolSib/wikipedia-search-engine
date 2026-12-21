@@ -1,11 +1,12 @@
-"""``embedding.EmbeddingService/Embed`` — the contract of the assignment (``proto/embedding.proto``).
+"""``embedding.EmbeddingService/Embed`` — контракт задания (``proto/embedding.proto``).
 
-The handler is registered with ``grpc.method_handlers_generic_handler`` on the generated messages instead of
-subclassing the generated ``EmbeddingServiceServicer``: the generated ``*_pb2_grpc.py`` has no types, this keeps the
-API layer checked by mypy. The wire contract is the same (service ``embedding.EmbeddingService``, method ``Embed``).
+Обработчик регистрируется через ``grpc.method_handlers_generic_handler`` на сгенерированных сообщениях, а не
+наследованием сгенерированного ``EmbeddingServiceServicer``: сгенерированный ``*_pb2_grpc.py`` без типов, а так слой
+API остаётся проверенным mypy. Контракт на проводе тот же (сервис ``embedding.EmbeddingService``, метод ``Embed``).
 
-Status codes: ``INVALID_ARGUMENT`` — empty or too long text; ``INTERNAL`` — the model failed (details in the log, the
-client gets a short message); anything unexpected — ``INTERNAL`` "internal error" (the exception only in the log).
+Коды статусов: ``INVALID_ARGUMENT`` — пустой или слишком длинный текст; ``INTERNAL`` — сбой модели (подробности
+в логе, клиент получает короткое сообщение); всё неожиданное — ``INTERNAL`` "internal error" (исключение только
+в логе).
 """
 
 from __future__ import annotations
@@ -35,7 +36,7 @@ class EmbeddingServicer:
         except InferenceError:
             _log.exception("inference failed", extra={"chars": len(request.text)})
             await context.abort(grpc.StatusCode.INTERNAL, "inference failed")
-        except Exception:  # noqa: BLE001 - a bug must not reach the client as "Unexpected <type>: <message>"
+        except Exception:  # noqa: BLE001 - баг не должен дойти до клиента как "Unexpected <type>: <message>"
             _log.exception("embed failed", extra={"chars": len(request.text)})
             await context.abort(grpc.StatusCode.INTERNAL, "internal error")
         return EmbedResponse(vector=embedding.vector)

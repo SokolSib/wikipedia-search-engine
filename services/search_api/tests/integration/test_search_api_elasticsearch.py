@@ -1,11 +1,11 @@
-"""search-api assembled by ``host.container`` against real Elasticsearch, on a temporary index built from the contract.
+"""search-api, собранный ``host.container``, против настоящего Elasticsearch, на временном индексе по контракту.
 
-Acceptance of the assignment: title outweighs body (the "Distributed Systems / Random article" example, AC-2),
-ordering by score (AC-3), paging without overlaps (AC-4); plus: no alias -> 503 and not ready (AC-5, AC-6).
-go 5: ``/semantic`` runs a real kNN on the ``embedding`` field and ``/hybrid`` fuses it with BM25; the query vector
-comes over gRPC from the fake embedding-service of ``embedding_server_fakes`` (deterministic vectors, no model): a
-document whose vector is the one of the query text is its nearest neighbour (cosine 1, ``_score`` 1).
-Every test uses its own alias ``test_<hex>_wiki_pages`` and deletes its index.
+Приёмка задания: title весомее body (пример "Distributed Systems / Random article", AC-2), сортировка по score
+(AC-3), пагинация без пересечений (AC-4); плюс: нет alias -> 503 и not ready (AC-5, AC-6).
+go 5: ``/semantic`` выполняет настоящий kNN по полю ``embedding``, а ``/hybrid`` сливает его с BM25; вектор
+запроса приходит по gRPC от fake embedding-service из ``embedding_server_fakes`` (детерминированные векторы, без
+модели): документ, чей вектор совпадает с вектором текста запроса, — его ближайший сосед (cosine 1, ``_score`` 1).
+Каждый тест использует свой alias ``test_<hex>_wiki_pages`` и удаляет свой индекс.
 """
 
 from __future__ import annotations
@@ -32,8 +32,9 @@ DOCS = [
     (2, "Random article", "This text is about distributed systems and nothing else."),
     *[(10 + n, f"Filler {n}", f"Shared filler words about systems, number {n}.") for n in range(25)],
 ]
-# Text whose fake vector a document gets; by default its title. Filler 5 "means" the assignment query, Filler 7 means
-# "distributed systems" without saying it in the title (kNN finds it, BM25 ranks it among the fillers).
+# Текст, чей fake-вектор получает документ; по умолчанию его заголовок. Filler 5 "означает" запрос из задания,
+# Filler 7 означает "distributed systems", не говоря этого в заголовке (kNN его находит, BM25 ставит среди
+# заполнителей).
 VECTOR_TEXT = {15: "how search engines work", 17: "distributed systems"}
 
 
@@ -70,7 +71,7 @@ def indexed(es: Elasticsearch, alias: str) -> str:
 
 @pytest.fixture
 def embedding() -> Iterator[str]:
-    """Address of a fake embedding-service for the whole test."""
+    """Адрес fake embedding-service на весь тест."""
     with fake_embedding_server_in_thread(EmbeddingServerBehaviour()) as address:
         yield address
 
@@ -83,7 +84,7 @@ def settings_for(
         update={
             "elasticsearch": harness.elasticsearch,  # type: ignore[attr-defined]
             "index": base.index.model_copy(update={"alias": alias}),
-            # a live fake gets time to connect; the unreachable default must not slow every start down
+            # живому fake даём время подключиться; недоступное умолчание не должно тормозить каждый старт
             "embedding": base.embedding.model_copy(
                 update={"address": embedding, "ready_timeout_ms": 2000 if embedding != "127.0.0.1:1" else 200}
             ),
@@ -105,7 +106,7 @@ def test_title_outweighs_body_as_in_the_assignment(harness_settings: SettingsMod
 
 
 def test_with_equal_boosts_the_body_match_could_win(harness_settings: SettingsModel, indexed: str) -> None:
-    """Control for the test above: the order comes from title^3, not from the documents."""
+    """Контроль к тесту выше: порядок задаёт title^3, а не сами документы."""
     with client_for(settings_for(harness_settings, indexed, debug=True)) as client:
         plain = client.get("/search", params={"q": "distributed systems", "title_boost": 1}).json()["hits"]
         boosted = client.get("/search", params={"q": "distributed systems"}).json()["hits"]
@@ -126,7 +127,7 @@ def test_hits_are_sorted_and_pages_do_not_overlap(harness_settings: SettingsMode
     assert top["total"] == 27
     urls = [hit["url"] for hit in first["hits"]] + [hit["url"] for hit in second["hits"]]
     assert len(set(urls)) == 20
-    assert urls == [hit["url"] for hit in top["hits"]]  # equal filler scores: the id tie-break keeps pages stable
+    assert urls == [hit["url"] for hit in top["hits"]]  # равные score заполнителей: страницы стабильны за счёт id
 
 
 def test_explain_in_debug_mode(harness_settings: SettingsModel, indexed: str) -> None:
@@ -180,8 +181,8 @@ def test_semantic_runs_knn_and_finds_the_nearest_vector(
     assert list(body) == ["hits"]
     hits = body["hits"]
     assert len(hits) == 5
-    assert hits[0]["title"] == "Filler 5"  # no word of the query in it: found by meaning (its vector)
-    assert hits[0]["score"] == pytest.approx(1.0, abs=1e-4)  # _score of cosine = (1 + cos) / 2, cos = 1
+    assert hits[0]["title"] == "Filler 5"  # ни слова из запроса: найден по смыслу (по вектору)
+    assert hits[0]["score"] == pytest.approx(1.0, abs=1e-4)  # _score для cosine = (1 + cos) / 2, cos = 1
     scores = [hit["score"] for hit in hits]
     assert scores == sorted(scores, reverse=True)
     assert all(0 <= score <= 1 for score in scores)
@@ -195,13 +196,13 @@ def test_semantic_k_and_num_candidates(harness_settings: SettingsModel, indexed:
         ]
         one = client.get("/semantic", params={"q": "how search engines work", "k": 1}).json()["hits"]
     assert len(default) == 10  # knn.default_k
-    assert len(exact) == 27  # the whole index
+    assert len(exact) == 27  # весь индекс
     assert [hit["title"] for hit in one] == ["Filler 5"]
     assert [hit["url"] for hit in default] == [hit["url"] for hit in exact[:10]]
 
 
 def test_hybrid_is_rrf_of_the_bm25_and_knn_lists(harness_settings: SettingsModel, indexed: str, embedding: str) -> None:
-    """Oracle: the fusion of the two lists the service answers on its own endpoints (window 50 > 27 documents)."""
+    """Оракул: слияние двух списков, которые сервис отдаёт на своих же эндпоинтах (window 50 > 27 документов)."""
     query = {"q": "distributed systems"}
     with client_for(settings_for(harness_settings, indexed, embedding=embedding)) as client:
         lexical = client.get("/search", params={**query, "size": 50}).json()["hits"]
@@ -216,7 +217,7 @@ def test_hybrid_is_rrf_of_the_bm25_and_knn_lists(harness_settings: SettingsModel
     top = sorted(expected.items(), key=lambda item: (-item[1], best[item[0]], item[0]))[:10]
     assert [hit["url"] for hit in hybrid] == [url for url, _ in top]
     assert [hit["score"] for hit in hybrid] == pytest.approx([score for _, score in top])
-    # meaning lifts Filler 7 (its vector is the query's, its title is not): higher in hybrid than in BM25
+    # смысл поднимает Filler 7 (вектор у него как у запроса, заголовок — нет): в hybrid выше, чем в BM25
     position = {
         name: [hit["title"] for hit in ranking].index("Filler 7")
         for name, ranking in [("bm25", lexical), ("hybrid", hybrid)]
@@ -226,7 +227,7 @@ def test_hybrid_is_rrf_of_the_bm25_and_knn_lists(harness_settings: SettingsModel
 
 
 def test_without_embedding_service_bm25_still_works(harness_settings: SettingsModel, indexed: str) -> None:
-    with client_for(settings_for(harness_settings, indexed)) as client:  # nobody listens on the embedding address
+    with client_for(settings_for(harness_settings, indexed)) as client:  # на адресе embedding никто не слушает
         ready = client.get("/ready")
         search = client.get("/search", params={"q": "distributed systems"})
         semantic = client.get("/semantic", params={"q": "distributed systems"})
@@ -234,14 +235,14 @@ def test_without_embedding_service_bm25_still_works(harness_settings: SettingsMo
     assert ready.status_code == 503
     assert ready.json()["checks"]["embedding"].startswith("not ready")
     assert search.status_code == 200
-    # UNAVAILABLE -> 503; on Windows a refused connection may outlast the deadline -> 504
+    # UNAVAILABLE -> 503; на Windows отказ в соединении может пережить deadline -> 504
     assert semantic.status_code in {503, 504}
     assert semantic.json()["error"]["code"] in {"embedding_unavailable", "embedding_timeout"}
     assert hybrid.status_code in {503, 504}
 
 
 def test_suggest_finds_titles_by_prefix_and_fixes_a_misspelling(harness_settings: SettingsModel, indexed: str) -> None:
-    """go 6 (D-go6-15 A): title prefix while typing; "did you mean" only when no title matches."""
+    """go 6 (D-go6-15 A): префикс заголовка при наборе; "did you mean" — только если ни один заголовок не подошёл."""
     with client_for(settings_for(harness_settings, indexed)) as client:
         typing = client.get("/suggest", params={"q": "distributed sys"}).json()
         word = client.get("/suggest", params={"q": "fill", "size": 3}).json()
@@ -253,4 +254,4 @@ def test_suggest_finds_titles_by_prefix_and_fixes_a_misspelling(harness_settings
     assert all(a["title"].startswith("Filler") for a in word["articles"])
     assert misspelled["articles"] == []
     assert misspelled["did_you_mean"] == "distributed"
-    assert correct == {"articles": [], "did_you_mean": None}  # nothing close enough in the index
+    assert correct == {"articles": [], "did_you_mean": None}  # в индексе нет ничего достаточно близкого

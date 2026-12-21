@@ -1,4 +1,4 @@
-# --- Secrets and local settings (never commit) ---
+# --- Секреты и локальные настройки (никогда не коммитить) ---
 .env
 .env.*
 !.env.example
@@ -28,18 +28,18 @@ web/dist/
 .vite/
 npm-debug.log*
 
-# --- Playwright / test reports ---
+# --- Playwright / отчёты тестов ---
 test-results/
 playwright-report/
 blob-report/
 
-# --- Data, models, run artifacts (PostgreSQL is the source of truth, models are downloaded) ---
+# --- Данные, модели, артефакты запусков (источник истины — PostgreSQL, модели скачиваются) ---
 data/
 models/
 *.log
 eval/reports/
 
-# --- IDE / OS ---
+# --- IDE / ОС ---
 .idea/
 .vscode/
 *.swp

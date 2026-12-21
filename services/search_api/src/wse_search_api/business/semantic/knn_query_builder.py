@@ -1,10 +1,11 @@
-"""Builds the kNN ``_search`` body of the assignment (HW «Vector Search», step 2): a pure function, unit-tested::
+"""Строит kNN-тело ``_search`` из задания (ДЗ «Vector Search», шаг 2): чистая функция, покрыта unit-тестами::
 
     {"knn": {"field": "embedding", "query_vector": [...], "k": 10, "num_candidates": 100}}
 
-``size`` = ``k`` (the top-level ``knn`` returns ``k`` hits; ``size`` would otherwise default to 10). Hits come sorted by
-``_score``, which for ``cosine`` is ``(1 + cos) / 2`` (Elasticsearch dense_vector docs). Equal scores have no defined
-order here (a ``sort`` would replace the kNN ranking): the services re-sort the ``k`` hits (``ranked_hits``).
+``size`` = ``k`` (``knn`` верхнего уровня возвращает ``k`` хитов; иначе ``size`` по умолчанию был бы 10). Хиты
+приходят отсортированными по ``_score``, который для ``cosine`` равен ``(1 + cos) / 2`` (документация Elasticsearch
+по dense_vector). У равных score здесь нет определённого порядка (``sort`` заменил бы kNN-ранжирование): сервисы
+пересортировывают ``k`` хитов (``ranked_hits``).
 """
 
 from __future__ import annotations
@@ -15,7 +16,7 @@ from typing import Any
 from wse_search_api.business.search.query_builder import SOURCE_FIELDS
 from wse_search_api.domain.query import KnnParams
 
-EMBEDDING_FIELD = "embedding"  # as TITLE_FIELD in the BM25 builder: business knows the index fields by name (unit test)
+EMBEDDING_FIELD = "embedding"  # как TITLE_FIELD в BM25-билдере: business знает поля индекса по имени (unit-тест)
 
 
 def build_knn_body(vector: Sequence[float], *, k: int, params: KnnParams, timeout_ms: int) -> dict[str, Any]:

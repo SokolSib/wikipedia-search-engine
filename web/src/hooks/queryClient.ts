@@ -1,4 +1,4 @@
-// Query defaults of the whole UI: repeat a GET only when the failure is temporary (D-go6-10: http.retry).
+// Умолчания запросов всего UI: повторять GET только при временном сбое (D-go6-10: http.retry).
 import { QueryClient } from '@tanstack/react-query';
 import { ApiError } from '../api/errors';
 import { config } from '../config';
@@ -12,7 +12,7 @@ export function createQueryClient(): QueryClient {
     defaultOptions: {
       queries: {
         retry: (count, error) => shouldRetry(count, error),
-        staleTime: 60_000, // the index changes only when the indexer runs
+        staleTime: 60_000, // индекс меняется только при запуске индексатора
         refetchOnWindowFocus: false,
       },
     },

@@ -1,4 +1,4 @@
-"""gRPC API in process (no model): the contract of the assignment, status codes, health, limits, graceful stop."""
+"""gRPC API в процессе (без модели): контракт задания, коды статусов, health, лимиты, graceful stop."""
 
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ from wse_embedding_service.host.settings import ServerSection
 def server_section(**changes: Any) -> ServerSection:
     values: dict[str, Any] = {
         "host": "127.0.0.1",
-        "port": 0,  # a free port
+        "port": 0,  # свободный порт
         "inference_workers": 1,
         "max_concurrent_rpcs": 64,
         "max_text_chars": 100,
@@ -31,7 +31,7 @@ def server_section(**changes: Any) -> ServerSection:
         "warmup_on_start": False,
         "graceful_shutdown_s": 0.5,
     }
-    return ServerSection.model_construct(**(values | changes))  # port 0 (a free port) is valid only in tests
+    return ServerSection.model_construct(**(values | changes))  # порт 0 (свободный порт) допустим только в тестах
 
 
 @pytest.fixture
@@ -66,7 +66,7 @@ async def test_embed_answers_a_384_vector_over_the_assignment_contract(channel: 
 
 
 async def test_the_generated_stub_reaches_the_same_method(channel: grpc.aio.Channel) -> None:
-    stub = EmbeddingServiceStub(channel)  # type: ignore[no-untyped-call]  # generated, untyped; what any other client of embedding.proto would use
+    stub = EmbeddingServiceStub(channel)  # type: ignore[no-untyped-call]  # сгенерированный, без типов; им пользовался бы любой другой клиент embedding.proto
 
     response = await stub.Embed(EmbedRequest(text="Lucene"), timeout=5)
 
@@ -77,8 +77,8 @@ async def test_the_generated_stub_reaches_the_same_method(channel: grpc.aio.Chan
     ("error", "code", "details"),
     [
         (InvalidTextError("text is empty"), grpc.StatusCode.INVALID_ARGUMENT, "text is empty"),
-        (InferenceError("torch: out of memory"), grpc.StatusCode.INTERNAL, "inference failed"),  # no internals out
-        (RuntimeError("secret path /app/x"), grpc.StatusCode.INTERNAL, "internal error"),  # a bug: no internals either
+        (InferenceError("torch: out of memory"), grpc.StatusCode.INTERNAL, "inference failed"),  # без деталей наружу
+        (RuntimeError("secret path /app/x"), grpc.StatusCode.INTERNAL, "internal error"),  # баг: тоже без деталей
     ],
 )
 async def test_errors_become_status_codes(
@@ -109,7 +109,7 @@ async def test_stop_turns_health_not_serving_before_the_server_stops(embedder: F
     async with grpc.aio.insecure_channel(f"127.0.0.1:{running.port}") as channel:
         watch = health_pb2_grpc.HealthStub(channel).Watch(health_pb2.HealthCheckRequest(service=SERVICE_NAME))
         first = await watch.read()
-        stopping = asyncio.create_task(running.stop(0.5))  # RunningServer.stop itself, not its parts
+        stopping = asyncio.create_task(running.stop(0.5))  # сам RunningServer.stop, а не его части
         second = await asyncio.wait_for(watch.read(), timeout=5)
         await stopping
     serving = health_pb2.HealthCheckResponse
@@ -129,9 +129,9 @@ async def test_too_long_text_is_invalid_argument_over_grpc(embedder: FakeEmbedde
 
 async def test_sigterm_during_the_model_load_does_not_open_the_port(embedder: FakeEmbedder) -> None:
     stop = asyncio.Event()
-    stop.set()  # what the SIGTERM handler, installed before the load, does
+    stop.set()  # то же делает обработчик SIGTERM, поставленный до загрузки
 
-    await asyncio.wait_for(serve(embedder, server_section(), stop), timeout=5)  # returns at once, no server
+    await asyncio.wait_for(serve(embedder, server_section(), stop), timeout=5)  # возвращается сразу, без сервера
 
 
 async def test_serve_runs_until_the_stop_event(embedder: FakeEmbedder) -> None:

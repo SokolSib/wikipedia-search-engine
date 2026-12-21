@@ -24,7 +24,7 @@
   font-family: var(--serif);
   font-size: 1.2rem;
   line-height: 1.3;
-  overflow-wrap: anywhere; /* a long title without spaces wraps instead of overflowing the column */
+  overflow-wrap: anywhere; /* длинный заголовок без пробелов переносится, а не вылезает за колонку */
 }
 
 .title:visited {

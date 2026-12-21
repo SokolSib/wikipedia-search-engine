@@ -1,15 +1,15 @@
-"""Downloads one Wikipedia page over httpx (analysis D-go1-8).
+"""Скачивает одну страницу Википедии через httpx (анализ D-go1-8).
 
-- Every attempt waits for the shared rate limiter first.
-- Retries with exponential backoff + jitter only for 429, 5xx, timeouts and connection errors; ``Retry-After`` is
-  honoured up to ``max_backoff_s``. Other 4xx, non-HTML, oversized and off-host responses fail at once.
-- ``Retry-After`` of a 429/503 also pauses the shared rate limiter: every worker slows down, not only this one.
-- The body is streamed and cut at ``max_html_bytes`` (``Content-Length`` is checked first when present).
-- HTTP redirects are followed here, hop by hop (``max_redirects``): each target is checked against the allowed host
-  and robots.txt **before** it is requested; each hop waits for the rate limiter.
-- An unknown charset falls back to UTF-8; a malformed ``Location`` is a per-URL failure, never a crash of the run.
-- NUL characters are dropped from the decoded HTML: PostgreSQL ``text`` cannot hold them (psycopg ``DataError``), and
-  one such page would otherwise stop the whole run. HTML forbids NUL anyway, browsers ignore or replace it.
+- Каждая попытка сначала ждёт общий rate limiter.
+- Retry с экспоненциальным backoff + jitter только для 429, 5xx, таймаутов и ошибок соединения; ``Retry-After``
+  соблюдается до ``max_backoff_s``. Прочие 4xx, не-HTML, слишком большие ответы и ответы с чужого хоста падают сразу.
+- ``Retry-After`` у 429/503 также ставит на паузу общий rate limiter: замедляется каждый воркер, а не только этот.
+- Тело читается потоком и обрезается на ``max_html_bytes`` (сначала проверяется ``Content-Length``, если он есть).
+- HTTP-редиректы проходятся здесь, по одному шагу (``max_redirects``): каждая цель проверяется на разрешённый хост
+  и robots.txt **до** запроса; каждый шаг ждёт rate limiter.
+- Неизвестная кодировка откатывается на UTF-8; некорректный ``Location`` — сбой одного URL, а не падение запуска.
+- Символы NUL выкидываются из декодированного HTML: PostgreSQL ``text`` не может их хранить (psycopg ``DataError``),
+  и одна такая страница иначе остановила бы весь запуск. HTML и так запрещает NUL, браузеры игнорируют или заменяют его.
 """
 
 from __future__ import annotations
@@ -82,8 +82,8 @@ class HttpPageFetcher:
             except _RetryableError as exc:
                 delay = self._delay(attempt, exc.retry_after_s)
                 if exc.retry_after_s is not None:
-                    # The server's pause applies to every worker, also when this URL gives up (last attempt or
-                    # max_retries = 0): acquire() of any worker waits it out, this one included on a retry.
+                    # Пауза сервера касается каждого воркера, даже когда этот URL сдаётся (последняя попытка или
+                    # max_retries = 0): acquire() любого воркера её выжидает, в том числе этого при retry.
                     self._limiter.defer(delay)
                 if attempt == attempts - 1:
                     raise FetchError(url, exc.reason, f"{exc.detail} (after {attempts} attempts)") from None
@@ -93,7 +93,7 @@ class HttpPageFetcher:
                 )
                 if exc.retry_after_s is None:
                     await self._sleep(delay)
-        raise AssertionError("unreachable")  # pragma: no cover — the loop either returns or raises
+        raise AssertionError("unreachable")  # pragma: no cover — цикл либо возвращает, либо выбрасывает
 
     async def _attempt(self, url: str) -> FetchedPage:
         target = url
@@ -113,9 +113,9 @@ class HttpPageFetcher:
                         status=response.status_code,
                         html=_decode(body, response),
                     )
-        except httpx.TransportError as exc:  # timeouts, connection and protocol errors
+        except httpx.TransportError as exc:  # таймауты, ошибки соединения и протокола
             raise _RetryableError(SkipReason.NETWORK, f"{type(exc).__name__}: {exc}") from None
-        except (httpx.RequestError, httpx.InvalidURL) as exc:  # e.g. undecodable content: retrying will not help
+        except (httpx.RequestError, httpx.InvalidURL) as exc:  # напр. недекодируемое содержимое: retry не поможет
             raise FetchError(url, SkipReason.NETWORK, f"{type(exc).__name__}: {exc}") from None
         raise FetchError(url, SkipReason.HTTP_ERROR, f"too many redirects (> {self._options.max_redirects})")
 
@@ -125,7 +125,7 @@ class HttpPageFetcher:
             raise FetchError(url, SkipReason.HTTP_ERROR, f"HTTP {response.status_code} without Location")
         target = response.url.join(location)
         if target.host != self._options.allowed_host or target.scheme not in {"http", "https"}:
-            raise FetchError(url, SkipReason.OFF_HOST, f"redirect to {target}")  # never requested
+            raise FetchError(url, SkipReason.OFF_HOST, f"redirect to {target}")  # не запрашивается никогда
         if not self._robots.allowed(str(target)):
             raise FetchError(url, SkipReason.ROBOTS, f"redirect to {target} disallowed by robots.txt")
         return str(target)
@@ -157,20 +157,20 @@ class HttpPageFetcher:
         if retry_after_s is not None:
             return min(retry_after_s, self._options.max_backoff_s)
         backoff = min(self._options.backoff_base_s * 2**attempt, self._options.max_backoff_s)
-        return backoff * (0.5 + self._jitter() / 2)  # "equal jitter": spread retries, keep at least half the backoff
+        return backoff * (0.5 + self._jitter() / 2)  # "equal jitter": разнести retry, сохранив минимум половину backoff
 
 
 def _decode(body: bytes, response: httpx.Response) -> str:
     encoding = response.charset_encoding or "utf-8"
     try:
         codecs.lookup(encoding)
-    except LookupError:  # unknown charset in Content-Type
+    except LookupError:  # неизвестная кодировка в Content-Type
         encoding = "utf-8"
-    return body.decode(encoding, errors="replace").replace("\x00", "")  # NUL: see the module docstring
+    return body.decode(encoding, errors="replace").replace("\x00", "")  # NUL: см. docstring модуля
 
 
 def _retry_after(response: httpx.Response) -> float | None:
-    """``Retry-After``: delta-seconds or an HTTP date (RFC 9110 §10.2.3); unparsable -> ``None``."""
+    """``Retry-After``: delta-seconds или HTTP-дата (RFC 9110 §10.2.3); не разобрать -> ``None``."""
     value = response.headers.get("retry-after", "").strip()
     if not value:
         return None

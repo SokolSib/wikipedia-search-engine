@@ -1,4 +1,4 @@
-"""Index ``wiki_pages``: the mapping of the assignment, strict, versions ``<alias>_v<N>``."""
+"""Индекс ``wiki_pages``: mapping из задания, strict, версии ``<alias>_v<N>``."""
 
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ def test_default_mapping_is_the_assignment() -> None:
         "embedding": "dense_vector",
     }
     assert properties["title"]["analyzer"] == properties["body"]["analyzer"] == "standard"
-    assert body["mappings"]["dynamic"] == "strict"  # no html or other field can slip in
+    assert body["mappings"]["dynamic"] == "strict"  # ни html, ни другое поле не проскочит
     assert "analysis" not in body["settings"]
 
 
@@ -41,7 +41,7 @@ def test_embedding_is_the_assignment_with_explicit_hnsw() -> None:
         "dims": 384,
         "index": True,
         "similarity": "cosine",
-        # Elasticsearch 9.6 would pick bbq_hnsw (binary quantization) for 384 dims; go 4 decision D-go4-4 A
+        # Elasticsearch 9.6 выбрал бы bbq_hnsw (бинарное квантование) для 384 dims; решение go 4 D-go4-4 A
         "index_options": {"type": "hnsw", "m": 16, "ef_construction": 100},
     }
     assert body["mappings"]["_meta"]["schema_version"] == SCHEMA_VERSION == 2
@@ -51,7 +51,7 @@ def test_embedding_is_the_assignment_with_explicit_hnsw() -> None:
     ("index_type", "index_options"),
     [
         (VectorIndexType.INT8_HNSW, {"type": "int8_hnsw", "m": 32, "ef_construction": 200}),
-        (VectorIndexType.FLAT, {"type": "flat"}),  # brute force: no graph parameters
+        (VectorIndexType.FLAT, {"type": "flat"}),  # полный перебор: без параметров графа
     ],
 )
 def test_vector_index_options_follow_the_type(index_type: VectorIndexType, index_options: dict[str, object]) -> None:

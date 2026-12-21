@@ -1,4 +1,4 @@
-"""Metrics of the golden set; the first case is the example of the course lesson."""
+"""Метрики golden set; первый кейс — пример из урока курса."""
 
 from __future__ import annotations
 
@@ -32,7 +32,7 @@ def test_lesson_example() -> None:
 def test_cut_at_k() -> None:
     assert recall_at_k(LESSON_RANKED, LESSON_RELEVANT, 2) == 0.5
     assert reciprocal_rank(LESSON_RANKED, LESSON_RELEVANT, 1) == 0.0
-    assert precision_at_k(LESSON_RANKED[:2], LESSON_RELEVANT, 10) == 0.1  # short list: still divided by K
+    assert precision_at_k(LESSON_RANKED[:2], LESSON_RELEVANT, 10) == 0.1  # короткий список: всё равно делится на K
 
 
 def test_ndcg_with_grades() -> None:
@@ -73,8 +73,8 @@ def test_slug() -> None:
 def test_golden_set_is_valid() -> None:
     queries = load_golden(GOLDEN)
     assert len(queries) >= 20
-    # eval/README.md: every query has at least one article graded >= 1. A 2 needs an article about the subject: the
-    # corpus has none for q02 "distributed systems" (assignment example, v2 regrading, D-go5-8 A).
+    # eval/README.md: у каждого запроса есть хотя бы одна статья с оценкой >= 1. Для 2 нужна статья о предмете: в
+    # корпусе такой нет для q02 "distributed systems" (пример из задания, переоценка v2, D-go5-8 A).
     assert all(any(grade >= 1 for grade in q.judgments.values()) for q in queries)
     without_subject = {q.id for q in queries if 2 not in q.judgments.values()}
     assert without_subject == {"q02"}

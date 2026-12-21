@@ -1,4 +1,4 @@
-"""The golden set ``eval/queries.yaml``: queries with graded judgments (rules: ``eval/README.md``)."""
+"""Golden set ``eval/queries.yaml``: запросы с градуированными оценками (правила: ``eval/README.md``)."""
 
 from __future__ import annotations
 
@@ -17,11 +17,11 @@ class GoldenQuery:
     id: str
     text: str
     kind: str
-    judgments: dict[str, int]  # article slug -> grade 0..2
+    judgments: dict[str, int]  # slug статьи -> оценка 0..2
 
 
 def slug(url: str) -> str:
-    """``https://en.wikipedia.org/wiki/Apache_Lucene`` -> ``Apache_Lucene`` (the id judgments use)."""
+    """``https://en.wikipedia.org/wiki/Apache_Lucene`` -> ``Apache_Lucene`` (id, который используют оценки)."""
     path = urlsplit(url).path
     if not path.startswith(WIKI_PREFIX):
         raise ValueError(f"not a Wikipedia article URL: {url}")

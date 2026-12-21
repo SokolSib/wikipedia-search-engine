@@ -1,7 +1,8 @@
-"""Search-box suggestions (``GET /suggest``, go 6): articles whose title starts like the query, and a spelling fix.
+"""Подсказки поисковой строки (``GET /suggest``, go 6): статьи, чей заголовок начинается как запрос, и исправление
+опечаток.
 
-Suggestions are a convenience of the web UI, not a course assignment: they read only ``title`` and ``body`` of the index
-(course constraint 3) and never call embedding-service (a vector per keystroke is too expensive, D-go6-15 A).
+Подсказки — удобство веб-UI, а не задание курса: они читают только ``title`` и ``body`` индекса (ограничение курса 3)
+и никогда не вызывают embedding-service (вектор на каждое нажатие слишком дорог, D-go6-15 A).
 """
 
 from __future__ import annotations
@@ -12,13 +13,13 @@ from enum import StrEnum
 
 class CorrectionField(StrEnum):
     TITLE = "title"
-    BODY = "body"  # a richer vocabulary: words of the articles, not only of their titles
+    BODY = "body"  # словарь богаче: слова статей, а не только их заголовков
 
 
 @dataclass(frozen=True, slots=True)
 class SuggestParams:
     correction_field: CorrectionField = CorrectionField.BODY
-    max_edits: int = 2  # Elasticsearch term suggester: 1 or 2
+    max_edits: int = 2  # term suggester Elasticsearch: 1 или 2
 
 
 @dataclass(frozen=True, slots=True)
@@ -29,7 +30,7 @@ class SuggestedArticle:
 
 @dataclass(frozen=True, slots=True)
 class TermCorrection:
-    """A word of the query (``offset``/``length`` in the text sent to Elasticsearch) and its best replacement."""
+    """Слово запроса (``offset``/``length`` в тексте, отправленном в Elasticsearch) и его лучшая замена."""
 
     offset: int
     length: int
@@ -38,7 +39,7 @@ class TermCorrection:
 
 @dataclass(frozen=True, slots=True)
 class SuggestPage:
-    """One answer of the search index for a suggestion request."""
+    """Один ответ поискового индекса на запрос подсказок."""
 
     articles: tuple[SuggestedArticle, ...]
     corrections: tuple[TermCorrection, ...]

@@ -1,4 +1,5 @@
-"""In-memory ``SearchIndex`` / ``EmbeddingClient`` and helpers for search-api tests (architecture.md §5: fakes, not mocks)."""
+"""``SearchIndex`` / ``EmbeddingClient`` в памяти и хелперы для тестов search-api (architecture.md §5: fakes, а не
+mocks)."""
 
 from __future__ import annotations
 
@@ -25,7 +26,7 @@ def hit(title: str, score: float) -> SearchHit:
 
 @dataclass
 class FakeSearchIndex:
-    """Answers ``page``; a kNN body (``"knn"`` key) gets ``knn_page`` when it is set (hybrid sends both)."""
+    """Отвечает ``page``; kNN-тело (ключ ``"knn"``) получает ``knn_page``, если он задан (hybrid шлёт оба)."""
 
     page: SearchPage = field(default_factory=lambda: SearchPage(hits=(), total=0, took_ms=1))
     knn_page: SearchPage | None = None
@@ -89,7 +90,7 @@ def service(
 
 @dataclass
 class FakeEmbedder:
-    """``EmbeddingClient`` in memory: the deterministic vector of the shared fake server, or ``error``."""
+    """``EmbeddingClient`` в памяти: детерминированный вектор общего fake-сервера или ``error``."""
 
     error: Exception | None = None
     ready: str = "ok"

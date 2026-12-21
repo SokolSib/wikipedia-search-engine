@@ -1,4 +1,4 @@
-"""BFS crawl on fakes: limits (AC-5, AC-6), no loops (AC-4), no duplicates (AC-3), resume and rerun (AC-7)."""
+"""BFS-обход на фейках: лимиты (AC-5, AC-6), без циклов (AC-4), без дублей (AC-3), возобновление и повтор (AC-7)."""
 
 from __future__ import annotations
 
@@ -50,12 +50,12 @@ def depths(report: CrawlReport) -> dict[str, int]:
 
 
 async def test_max_pages_is_exact_and_no_extra_requests() -> None:
-    wiki = MiniWiki().tree("Root", fanout=5, depth=2)  # 1 + 5 + 25 = 31 pages
+    wiki = MiniWiki().tree("Root", fanout=5, depth=2)  # 1 + 5 + 25 = 31 страница
 
     report, dao = await crawl(wiki, max_pages=10)
 
     assert len(dao.rows) == 10
-    assert report.requests == 10  # the budget is reserved before a request, nothing is downloaded and thrown away
+    assert report.requests == 10  # бюджет резервируется до запроса, ничего не скачивается впустую
     assert report.skipped[SkipReason.LIMIT] > 0
 
 
@@ -111,14 +111,14 @@ async def test_wiki_redirect_is_stored_once_under_canonical_url() -> None:
 
     assert set(dao.rows) == {url("Root"), url("Elastic_(company)"), url("X")}
     assert dao.rows[url("Elastic_(company)")].title == "Elastic (company)"
-    # the canonical URL was claimed through the alias: it is not downloaded a second time
+    # канонический URL занят через алиас: второй раз он не скачивается
     assert wiki.requests.count(url("Elastic_(company)")) == 0
     assert report.skipped[SkipReason.DUPLICATE] == 1
 
 
 async def test_http_redirect_is_followed_and_stored_under_target() -> None:
     wiki = MiniWiki().article("Root", "elasticsearch_lower").article("Target")
-    wiki.http_redirects["Elasticsearch_lower"] = "Target"  # the normaliser upper-cases the first letter
+    wiki.http_redirects["Elasticsearch_lower"] = "Target"  # нормализатор делает первую букву заглавной
 
     _, dao = await crawl(wiki)
 
@@ -141,7 +141,7 @@ async def test_only_article_links_from_content_are_followed() -> None:
     report, _ = await crawl(wiki)
 
     requested = set(wiki.requests)
-    assert requested == {url("Root"), url("A")}  # nav (Main_Page, Special:Random), footer, File:, Category: — never
+    assert requested == {url("Root"), url("A")}  # nav (Main_Page, Special:Random), футер, File:, Category: — никогда
     assert report.filtered_links > 0
 
 
@@ -158,7 +158,7 @@ async def test_robots_disallowed_url_is_not_requested() -> None:
 
 @pytest.mark.parametrize("concurrency", [2, 4, 8])
 async def test_concurrency_never_exceeds_budget_and_gives_the_same_pages(concurrency: int) -> None:
-    wiki = MiniWiki().tree("Root", fanout=6, depth=2)  # 43 pages
+    wiki = MiniWiki().tree("Root", fanout=6, depth=2)  # 43 страницы
     sequential, _ = await crawl(MiniWiki().tree("Root", fanout=6, depth=2), max_pages=20)
 
     dao = InMemoryPageDao()
@@ -175,17 +175,17 @@ async def test_resumed_crawl_downloads_only_new_pages_and_matches_a_single_run()
     single, _ = await crawl(MiniWiki().tree("Root", fanout=4, depth=2), max_pages=15)
     wiki = MiniWiki().tree("Root", fanout=4, depth=2)
     dao = InMemoryPageDao()
-    await crawl(wiki, dao, max_pages=6)  # "interrupted" after 6 pages
+    await crawl(wiki, dao, max_pages=6)  # "прерван" после 6 страниц
     first_requests = set(wiki.requests)
     wiki.requests.clear()
 
     report, _ = await crawl(wiki, dao, max_pages=15)
 
-    assert set(wiki.requests).isdisjoint(first_requests)  # stored pages are never downloaded again
+    assert set(wiki.requests).isdisjoint(first_requests)  # сохранённые страницы повторно не скачиваются
     assert len(report.restored) == 6
     assert len(dao.rows) == 15
     assert set(dao.rows) == {p.url for p in single.saved}
-    assert depths(report) == depths(single)  # depth is recomputed from stored HTML
+    assert depths(report) == depths(single)  # глубина пересчитывается по сохранённому HTML
 
 
 async def test_rerun_after_complete_crawl_makes_no_requests() -> None:
@@ -199,7 +199,7 @@ async def test_rerun_after_complete_crawl_makes_no_requests() -> None:
     assert wiki.requests == []
     assert report.saved == []
     assert len(dao.rows) == 10
-    # the budget is exhausted from the start, yet every stored page is restored with the depth of the first run
+    # бюджет исчерпан с самого начала, но каждая сохранённая страница восстанавливается с глубиной первого запуска
     assert {p.url for p in report.restored} == set(dao.rows)
     assert depths(report) == depths(first)
 
@@ -217,12 +217,12 @@ async def test_rerun_of_a_small_complete_site_reads_storage_only() -> None:
 
 
 async def test_resume_through_an_alias_reads_the_alias_from_stored_html_without_a_request() -> None:
-    """Owner decision D23 (after QA): the stored page carries "Redirected from <alias>", so on resume the alias is
-    resolved from PostgreSQL; the stored page contributes its links, no request and no new row."""
+    """Решение владельца D23 (после QA): сохранённая страница несёт "Redirected from <alias>", поэтому при возобновлении
+    алиас разрешается из PostgreSQL; сохранённая страница даёт свои ссылки, без запроса и без новой строки."""
     wiki = MiniWiki().article("Root", "Alias", "Z").article("Target", "Deep").article("Z").article("Deep")
     wiki.alias("Alias", "Target")
     dao = InMemoryPageDao()
-    await crawl(wiki, dao, max_pages=2)  # Root + Target (through the alias)
+    await crawl(wiki, dao, max_pages=2)  # Root + Target (через алиас)
     wiki.requests.clear()
 
     report, _ = await crawl(wiki, dao, max_pages=10)
@@ -234,8 +234,8 @@ async def test_resume_through_an_alias_reads_the_alias_from_stored_html_without_
 
 
 async def test_rerun_with_pages_stored_through_aliases_restores_all_of_them_with_their_depths() -> None:
-    """QA finding go 1: pages reached only through a wiki redirect were missing from the rerun report and their links
-    gave other pages a wrong depth."""
+    """Находка QA go 1: страницы, достигнутые только через вики-редирект, пропадали из отчёта повторного запуска,
+    а их ссылки давали другим страницам неверную глубину."""
     wiki = MiniWiki().article("Root", "Alias", "B").article("Target", "C").article("B", "C2").article("C").article("C2")
     wiki.alias("Alias", "Target")
     dao = InMemoryPageDao()
@@ -278,13 +278,13 @@ async def test_concurrency_with_aliases_and_failures_keeps_budget_and_uniqueness
     ).crawl(url("Root"))
 
     assert len(dao.rows) == 15
-    assert len(report.saved) == 15  # every saved page is a distinct row: no alias produced a second copy
+    assert len(report.saved) == 15  # каждая сохранённая страница — отдельная строка: ни один алиас не дал второй копии
     assert not any(u.endswith("_alias") for u in dao.rows)
     assert report.skipped[SkipReason.HTTP_ERROR] == 1
 
 
 class CancellingDao(InMemoryPageDao):
-    """Cancels the crawl task right after the ``limit``-th insert: a real interruption in the middle of a level."""
+    """Отменяет задачу обхода сразу после ``limit``-й вставки: настоящее прерывание посреди уровня."""
 
     def __init__(self, limit: int) -> None:
         super().__init__()
@@ -302,7 +302,7 @@ class CancellingDao(InMemoryPageDao):
 async def test_crawl_cancelled_mid_level_resumes_to_the_same_result(concurrency: int) -> None:
     single, _ = await crawl(MiniWiki().tree("Root", fanout=4, depth=2), max_pages=15)
     wiki = MiniWiki().tree("Root", fanout=4, depth=2)
-    dao = CancellingDao(limit=3)  # Root + 2 of the 4 level-one pages
+    dao = CancellingDao(limit=3)  # Root + 2 из 4 страниц первого уровня
     dao.task = asyncio.create_task(
         service(FakeFetcher(wiki, max_delay_s=0.002), dao, max_pages=15, concurrency=concurrency).crawl(url("Root"))
     )

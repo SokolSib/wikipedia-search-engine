@@ -1,15 +1,15 @@
-"""``python -m wse_embedding_service`` — runs the gRPC server (long-lived container in docker compose).
+"""``python -m wse_embedding_service`` — запускает gRPC-сервер (долгоживущий контейнер в docker compose).
 
-Commands:
-  serve (default)        load the model, warm it up, listen on ``server.port``
-  health                 ask the running server (``grpc.health.v1``); exit 0 when SERVING (docker HEALTHCHECK)
-  embed TEXT             call Embed on the running server and print the vector size and norm (manual check)
-  download               put the model (``model.name`` at ``model.revision``) into the Hugging Face cache and exit
-                         (Docker build, CI): at run time the service then works offline (``HF_HUB_OFFLINE=1``)
+Команды:
+  serve (по умолчанию)   загрузить модель, прогреть её, слушать ``server.port``
+  health                 спросить запущенный сервер (``grpc.health.v1``); exit 0 при SERVING (docker HEALTHCHECK)
+  embed TEXT             вызвать Embed у запущенного сервера и напечатать размер и норму вектора (ручная проверка)
+  download               положить модель (``model.name`` на ``model.revision``) в кэш Hugging Face и выйти
+                         (сборка Docker, CI): тогда при работе сервис обходится без сети (``HF_HUB_OFFLINE=1``)
 
-Exit codes: 0 — stopped by SIGTERM or Ctrl+C after a graceful shutdown; 1 — the start failed (model not found, its
-dimension differs from ``model.expected_dims``, the port is busy), the server did not answer (``health``,
-``embed``) or the download failed; 2 — configuration error.
+Коды выхода: 0 — остановлен по SIGTERM или Ctrl+C после graceful shutdown; 1 — старт не удался (модель не найдена,
+её размерность отличается от ``model.expected_dims``, порт занят), сервер не ответил (``health``, ``embed``) или
+скачивание не удалось; 2 — ошибка конфигурации.
 """
 
 from __future__ import annotations
@@ -33,8 +33,8 @@ from wse_embedding_service.host.settings import SERVICE_NAME, EmbeddingServiceSe
 
 _log = logging.getLogger("wse_embedding_service")
 _CLIENT_TIMEOUT_S = 30.0
-# The model modules import torch and sentence-transformers (seconds, hundreds of MB): only ``serve`` and
-# ``download`` import them, so ``health`` (docker HEALTHCHECK every 10 s) and ``embed`` stay a light gRPC client.
+# Модули модели импортируют torch и sentence-transformers (секунды, сотни MB): их импортируют только ``serve``
+# и ``download``, поэтому ``health`` (docker HEALTHCHECK каждые 10 s) и ``embed`` остаются лёгким gRPC-клиентом.
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -69,7 +69,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 def _run_server(settings: EmbeddingServiceSettings) -> int:
     try:
         run(_serve(settings))
-    except (EmbeddingServiceError, StartError, OSError, ValueError) as exc:  # ValueError: model name, transformers
+    except (EmbeddingServiceError, StartError, OSError, ValueError) as exc:  # ValueError: имя модели, transformers
         _log.error("embedding-service did not start: %s", exc)
         return 1
     except KeyboardInterrupt:
@@ -78,29 +78,29 @@ def _run_server(settings: EmbeddingServiceSettings) -> int:
 
 
 async def _serve(settings: EmbeddingServiceSettings) -> None:
-    from wse_embedding_service.host.container import build_embedding_service  # noqa: PLC0415 - heavy, see above
+    from wse_embedding_service.host.container import build_embedding_service  # noqa: PLC0415 - тяжёлый импорт, см. выше
 
-    stop = terminate_event()  # before the model load: SIGTERM during the load is not lost
+    stop = terminate_event()  # до загрузки модели: SIGTERM во время загрузки не потеряется
     async with build_embedding_service(settings) as service:
         await serve(service, settings.server, stop)
 
 
 def _client_host(listen_host: str) -> str:
-    """Where ``health`` and ``embed`` dial: loopback for a wildcard listen address, else that address."""
-    if listen_host in {"0.0.0.0", "::", "[::]"}:  # noqa: S104 - compared, not bound
+    """Куда подключаются ``health`` и ``embed``: loopback для wildcard-адреса прослушивания, иначе сам адрес."""
+    if listen_host in {"0.0.0.0", "::", "[::]"}:  # noqa: S104 - только сравнение, не bind
         return "127.0.0.1"
     return f"[{listen_host}]" if ":" in listen_host and not listen_host.startswith("[") else listen_host
 
 
 def _download(settings: EmbeddingServiceSettings) -> int:
-    from wse_embedding_service.host.container import model_options  # noqa: PLC0415 - heavy, see above
+    from wse_embedding_service.host.container import model_options  # noqa: PLC0415 - тяжёлый импорт, см. выше
     from wse_embedding_service.integration.model.sentence_transformer_model import (  # noqa: PLC0415
         SentenceTransformerModel,
     )
 
     try:
         model = SentenceTransformerModel.load(model_options(settings))
-    except (OSError, ValueError) as exc:  # network or Hugging Face errors are OSError subclasses
+    except (OSError, ValueError) as exc:  # ошибки сети и Hugging Face — подклассы OSError
         _log.error("model download failed: %s", exc)
         return 1
     model.close()

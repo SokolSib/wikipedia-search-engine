@@ -1,5 +1,5 @@
-"""REST contract of ``GET /search``: the assignment ``{"hits":[{title,url,score}]}`` plus ``total``, ``from``, ``size``
-(owner decision D-go3-1 B: a superset, the assignment client ignores the extra fields)."""
+"""REST-контракт ``GET /search``: формат задания ``{"hits":[{title,url,score}]}`` плюс ``total``, ``from``, ``size``
+(решение владельца D-go3-1 B: надмножество, клиент задания лишние поля игнорирует)."""
 
 from __future__ import annotations
 
@@ -20,13 +20,13 @@ DEBUG_ONLY = "Debug only (debug.allow_param_overrides: true); otherwise 422"
 
 
 class Bm25Overrides(BaseModel):
-    """BM25 knobs as query parameters of ``/search`` and ``/hybrid`` (debug only). Names = ``Bm25Params`` fields."""
+    """Параметры BM25 как query-параметры ``/search`` и ``/hybrid`` (только отладка). Имена = поля ``Bm25Params``."""
 
     model_config = ConfigDict(frozen=True)
 
     title_boost: float | None = Field(default=None, gt=0, le=MAX_BOOST, description=DEBUG_ONLY)
     body_boost: float | None = Field(default=None, gt=0, le=MAX_BOOST, description=DEBUG_ONLY)
-    type: MultiMatchType | None = Field(default=None, description=DEBUG_ONLY)  # the Elasticsearch name
+    type: MultiMatchType | None = Field(default=None, description=DEBUG_ONLY)  # имя из Elasticsearch
     tie_breaker: float | None = Field(default=None, ge=0, le=1, description=DEBUG_ONLY)
     operator: Operator | None = Field(default=None, description=DEBUG_ONLY)
     minimum_should_match: str | None = Field(default=None, pattern=MINIMUM_SHOULD_MATCH_PATTERN, description=DEBUG_ONLY)

@@ -5,8 +5,8 @@ description = "Contracts shared between services: embedding.proto stubs, wiki_pa
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.14,<3.15"
-# Runtime of the generated gRPC code (embedding_pb2*, decision D5). grpcio-tools (dev) generates code for this protobuf
-# major version; the generated module checks the runtime version on import.
+# Runtime сгенерированного gRPC-кода (embedding_pb2*, решение D5). grpcio-tools (dev) генерирует код под эту major-версию
+# protobuf; сгенерированный модуль проверяет версию runtime при импорте.
 dependencies = [
     "grpcio>=1.86.1,<2",
     "protobuf>=7.37,<8",

@@ -1,10 +1,10 @@
-"""``EmbeddingModel`` over sentence-transformers (all-MiniLM-L6-v2, 384, CPU).
+"""``EmbeddingModel`` поверх sentence-transformers (all-MiniLM-L6-v2, 384, CPU).
 
-Inference is synchronous and CPU-bound (torch), so ``encode`` runs it in a dedicated thread pool of
-``server.inference_workers`` threads: the gRPC event loop keeps answering health checks while a vector is computed.
-torch parallelizes one inference over the cores itself (``model.torch_threads``, 0 = torch default), so one worker is
-the default. The model is loaded once per process (``load`` blocks: seconds) and reused: ``encode`` runs under
-``torch.inference_mode`` in sentence-transformers.
+Inference синхронный и CPU-bound (torch), поэтому ``encode`` выполняет его в выделенном пуле из
+``server.inference_workers`` потоков: event loop gRPC продолжает отвечать на health check, пока считается вектор.
+torch сам распараллеливает один inference по ядрам (``model.torch_threads``, 0 = умолчание torch), поэтому
+по умолчанию один worker. Модель загружается один раз на процесс (``load`` блокирует: секунды) и переиспользуется:
+``encode`` выполняется под ``torch.inference_mode`` в sentence-transformers.
 """
 
 from __future__ import annotations
@@ -46,8 +46,8 @@ class SentenceTransformerModel:
 
     @classmethod
     def load(cls, options: ModelOptions) -> Self:
-        """Blocking: reads the model from the Hugging Face cache (downloads it unless ``HF_HUB_OFFLINE=1``)."""
-        transformers_logging.disable_progress_bar()  # type: ignore[no-untyped-call]  # tqdm bars on stderr break the JSON log lines
+        """Блокирующий: читает модель из кэша Hugging Face (скачивает её, если не ``HF_HUB_OFFLINE=1``)."""
+        transformers_logging.disable_progress_bar()  # type: ignore[no-untyped-call]  # прогресс-бары tqdm в stderr ломают JSON-строки лога
         if options.torch_threads > 0:
             torch.set_num_threads(options.torch_threads)
         model = SentenceTransformer(options.name, device=options.device, revision=options.revision)

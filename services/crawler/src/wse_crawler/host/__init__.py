@@ -1,1 +1,1 @@
-"""Composition root, settings schema and command line of the crawler."""
+"""Composition root, схема настроек и командная строка crawler."""

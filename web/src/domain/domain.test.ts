@@ -47,7 +47,7 @@ describe('paging', () => {
   it('shows first, last and neighbours with gaps', () => {
     expect(pagerItems(1, 3)).toEqual([1, 2, 3]);
     expect(pagerItems(6, 20)).toEqual([1, 'gap', 4, 5, 6, 7, 8, 'gap', 20]);
-    expect(pagerItems(4, 7)).toEqual([1, 2, 3, 4, 5, 6, 7]); // a gap of one page shows the page
+    expect(pagerItems(4, 7)).toEqual([1, 2, 3, 4, 5, 6, 7]); // разрыв в одну страницу показывает саму страницу
   });
 });
 

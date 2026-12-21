@@ -1,7 +1,7 @@
-"""robots.txt of the allowed host, parsed with protego (RFC 9309: longest match wins, ``*`` / ``$``, %-encoding).
+"""robots.txt разрешённого хоста через protego (RFC 9309: побеждает самое длинное совпадение, ``*`` / ``$``, %-кодирование).
 
-Fetched once per run. RFC 9309 §2.3.1: 4xx -> no rules (everything allowed); 429, 5xx or unreachable -> complete disallow,
-so the crawl stops with ``RobotsUnavailableError`` instead of guessing.
+Скачивается один раз за запуск. RFC 9309 §2.3.1: 4xx -> правил нет (разрешено всё); 429, 5xx или недоступен ->
+запрещено всё, поэтому обход останавливается с ``RobotsUnavailableError``, а не гадает.
 """
 
 from __future__ import annotations
@@ -15,11 +15,11 @@ from wse_crawler.domain.errors import RobotsUnavailableError
 
 _log = logging.getLogger(__name__)
 _TOO_MANY_REQUESTS = 429
-_CLIENT_ERROR = frozenset(range(400, 500)) - {_TOO_MANY_REQUESTS}  # 429 = unavailable, like 5xx
+_CLIENT_ERROR = frozenset(range(400, 500)) - {_TOO_MANY_REQUESTS}  # 429 = недоступен, как 5xx
 
 
 class AllowAllRobots:
-    """``http.respect_robots: false`` — only for tests against a local stub; never for Wikipedia."""
+    """``http.respect_robots: false`` — только для тестов против локальной заглушки; для Википедии никогда."""
 
     def allowed(self, url: str) -> bool:
         return True

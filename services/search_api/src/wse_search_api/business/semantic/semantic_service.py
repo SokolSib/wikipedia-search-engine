@@ -1,7 +1,7 @@
-"""Semantic search (course HW «Vector Search»): validation -> query vector over gRPC -> kNN in Elasticsearch.
+"""Семантический поиск (ДЗ курса «Vector Search»): валидация -> вектор запроса по gRPC -> kNN в Elasticsearch.
 
-The vector comes from embedding-service, the model of the documents (course constraint 4: no inference in
-Elasticsearch, none in search-api). Limits are the ones of ``/search`` (query) plus ``knn.max_k``.
+Вектор приходит из embedding-service, той же модели, что у документов (ограничение курса 4: никакого inference ни в
+Elasticsearch, ни в search-api). Лимиты — те же, что у ``/search`` (query), плюс ``knn.max_k``.
 """
 
 from __future__ import annotations
@@ -28,13 +28,13 @@ _log = logging.getLogger(__name__)
 
 @dataclass(frozen=True, slots=True)
 class RankedLimits:
-    """Limits of ``/semantic`` and ``/hybrid`` (sections query, knn, search of the config)."""
+    """Лимиты ``/semantic`` и ``/hybrid`` (секции query, knn, search конфига)."""
 
     max_query_chars: int = 256
     max_query_terms: int = 32
-    default_k: int = 10  # the assignment example
+    default_k: int = 10  # пример из задания
     max_k: int = 50
-    timeout_ms: int = 500  # "timeout" of the _search body
+    timeout_ms: int = 500  # "timeout" в теле _search
 
 
 def validated_k(k: int | None, limits: RankedLimits) -> int:
@@ -45,15 +45,15 @@ def validated_k(k: int | None, limits: RankedLimits) -> int:
 
 
 def ranked_hits(hits: tuple[SearchHit, ...]) -> tuple[SearchHit, ...]:
-    """kNN hits best first, equal scores by url: a stable order between runs (``/search`` breaks ties by id, ``/hybrid``
-    by url). At most ``knn.max_k`` hits, so sorting here costs nothing."""
+    """kNN-хиты, лучшие первыми, равные score — по url: стабильный порядок между прогонами (``/search`` разрешает
+    равенства по id, ``/hybrid`` — по url). Хитов не больше ``knn.max_k``, так что сортировка здесь ничего не стоит."""
     return tuple(sorted(hits, key=lambda hit: (-hit.score, hit.url)))
 
 
 def check_candidates(params: KnnParams, k: int, *, bound: str = "k") -> None:
-    """Elasticsearch rejects ``num_candidates < k`` or ``> 10 000`` with 400: answer 422 before calling it.
+    """Elasticsearch отклоняет ``num_candidates < k`` или ``> 10 000`` с 400: отвечаем 422 до обращения к нему.
 
-    ``bound`` names ``k`` in the message: the kNN branch of /hybrid asks for ``window`` neighbours, not ``k``.
+    ``bound`` — имя ``k`` в сообщении: kNN-ветка /hybrid запрашивает ``window`` соседей, а не ``k``.
     """
     candidates = params.candidates_for(k)
     if not k <= candidates <= MAX_NUM_CANDIDATES:

@@ -1,4 +1,4 @@
-"""Outcome of an indexer run: what was read, indexed, skipped (and why) and which index serves the alias now."""
+"""Итог прогона индексатора: что прочитано, проиндексировано, пропущено (и почему), какой индекс сейчас за alias."""
 
 from __future__ import annotations
 
@@ -12,29 +12,29 @@ MAX_FAILURES_IN_SUMMARY = 10
 
 
 class SkipReason(StrEnum):
-    """Why a stored page did not become a document (logged per page, counted in the report)."""
+    """Почему сохранённая страница не стала документом (пишется в лог по странице, считается в отчёте)."""
 
-    NO_CONTENT = "no_content"  # body.content_selector not found in the HTML
-    EMPTY_BODY = "empty_body"  # nothing left after cleaning
-    NO_TITLE = "no_title"  # neither h1#firstHeading nor pages.title
+    NO_CONTENT = "no_content"  # body.content_selector не найден в HTML
+    EMPTY_BODY = "empty_body"  # после очистки ничего не осталось
+    NO_TITLE = "no_title"  # нет ни h1#firstHeading, ни pages.title
 
 
 @dataclass(slots=True)
 class IndexReport:
     alias: str
-    index: str = ""  # physical index built by this run: <alias>_v<N>
-    previous: list[str] = field(default_factory=list)  # indices the alias pointed to before
+    index: str = ""  # физический индекс, построенный этим прогоном: <alias>_v<N>
+    previous: list[str] = field(default_factory=list)  # индексы, на которые alias указывал раньше
     read: int = 0
     indexed: int = 0
     skipped: Counter[SkipReason] = field(default_factory=Counter)
     failures: list[BulkFailure] = field(default_factory=list)
     bulk_requests: int = 0
-    embedded: int = 0  # Embed calls to embedding-service (one per document)
-    embedded_from_body: int = 0  # pages without a lead paragraph: the vector is made from the start of the body
-    embedding_s: float = 0.0  # time spent waiting for vectors
-    title_mismatches: int = 0  # h1 differs from pages.title: the crawler and indexer parsers drifted apart
+    embedded: int = 0  # вызовы Embed к embedding-service (по одному на документ)
+    embedded_from_body: int = 0  # страницы без вводного абзаца: вектор строится из начала body
+    embedding_s: float = 0.0  # время ожидания векторов
+    title_mismatches: int = 0  # h1 отличается от pages.title: парсеры краулера и индексатора разошлись
     deleted_versions: list[str] = field(default_factory=list)
-    switch_sent: bool = False  # the _aliases request went out: interrupted from here on, its outcome is unknown
+    switch_sent: bool = False  # запрос _aliases ушёл: при прерывании с этого момента его исход неизвестен
     switched: bool = False
     duration_s: float = 0.0
 

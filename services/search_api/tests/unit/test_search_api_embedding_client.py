@@ -1,4 +1,4 @@
-"""search-api adapter of the shared embedding client: contract errors -> domain errors, vector size, readiness."""
+"""Адаптер search-api над общим embedding-клиентом: ошибки контракта -> доменные ошибки, размерность, readiness."""
 
 from __future__ import annotations
 
@@ -48,7 +48,7 @@ async def test_status_codes_become_domain_errors_without_the_address(
 
     with pytest.raises(error) as raised:
         await embedder.embed("x")
-    assert "127.0.0.1" not in str(raised.value)  # the address goes to the log, not to the client
+    assert "127.0.0.1" not in str(raised.value)  # адрес уходит в лог, а не клиенту
 
 
 async def test_deadline_is_a_timeout(embedder: GrpcEmbeddingClient, behaviour: EmbeddingServerBehaviour) -> None:
@@ -56,7 +56,7 @@ async def test_deadline_is_a_timeout(embedder: GrpcEmbeddingClient, behaviour: E
 
     with pytest.raises(EmbeddingTimeoutError):
         await embedder.embed("x")
-    assert len(behaviour.texts) == 1  # no retry
+    assert len(behaviour.texts) == 1  # без ретрая
 
 
 async def test_a_vector_of_another_size_is_a_broken_contract(
@@ -74,6 +74,6 @@ async def test_nobody_listening_is_not_ready() -> None:
         embedder = GrpcEmbeddingClient(client, dims=384, ready_timeout_s=0.2)
 
         assert await embedder.readiness() == "not ready after 0.2 s"
-        # UNAVAILABLE, or (Windows: a refused connection is retried by the OS) the deadline while connecting
+        # UNAVAILABLE или (Windows: ОС повторяет отклонённое соединение) deadline при подключении
         with pytest.raises((EmbeddingUnavailableError, EmbeddingTimeoutError)):
             await embedder.embed("x")

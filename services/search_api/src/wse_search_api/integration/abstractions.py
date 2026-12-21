@@ -1,4 +1,4 @@
-"""Protocols of external systems seen by ``business`` (implementations: ``integration.elasticsearch``,
+"""Протоколы внешних систем, видимые ``business`` (реализации: ``integration.elasticsearch``,
 ``integration.embedding``)."""
 
 from __future__ import annotations
@@ -12,27 +12,27 @@ from wse_search_api.domain.suggestion import SuggestPage
 
 class SearchIndex(Protocol):
     async def search(self, body: Mapping[str, Any]) -> SearchPage:
-        """Runs a ``_search`` body against the alias. Raises ``SearchError`` subclasses (never client exceptions)."""
+        """Выполняет тело ``_search`` по alias. Бросает подклассы ``SearchError`` (никогда исключения клиента)."""
         ...
 
     async def suggest(self, body: Mapping[str, Any]) -> SuggestPage:
-        """Runs a ``_search`` body with a ``suggest`` section; the same errors as ``search``."""
+        """Выполняет тело ``_search`` с секцией ``suggest``; ошибки те же, что у ``search``."""
         ...
 
     async def readiness(self) -> Readiness:
-        """Elasticsearch answers, the alias exists, its indices carry the schema version of the contract."""
+        """Elasticsearch отвечает, alias существует, его индексы несут версию схемы из контракта."""
         ...
 
 
 class EmbeddingClient(Protocol):
     async def embed(self, text: str) -> Sequence[float]:
-        """Vector of the query from embedding-service (the model of the documents, course constraint 4).
+        """Вектор запроса от embedding-service (та же модель, что у документов, ограничение курса 4).
 
-        Raises ``EmbeddingUnavailableError`` (503), ``EmbeddingTimeoutError`` (504) or ``EmbeddingBackendError`` (502,
-        also for a vector whose size is not the one of the index). No retries between services.
+        Бросает ``EmbeddingUnavailableError`` (503), ``EmbeddingTimeoutError`` (504) или ``EmbeddingBackendError``
+        (502, в том числе для вектора, чья размерность не совпадает с индексом). Без ретраев между сервисами.
         """
         ...
 
     async def readiness(self) -> str:
-        """``"ok"`` when embedding-service accepts calls, otherwise the reason."""
+        """``"ok"``, когда embedding-service принимает вызовы, иначе причина."""
         ...

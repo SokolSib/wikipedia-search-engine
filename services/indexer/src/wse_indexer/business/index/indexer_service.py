@@ -1,21 +1,22 @@
-"""Indexer run (``Run(ctx)`` of the assignment): PostgreSQL ``pages`` -> new index ``<alias>_v<N>`` -> alias switch.
+"""Прогон индексатора (``Run(ctx)`` из задания): PostgreSQL ``pages`` -> новый индекс ``<alias>_v<N>`` -> смена alias.
 
-Every run builds a complete new version and switches the alias only when it is verified (go-2 decision D-go2-1 B):
-searches never see a half-filled index, a failed run leaves the previous version serving, a rerun is safe.
+Каждый прогон строит полную новую версию и переключает alias, только когда она проверена (решение go-2 D-go2-1 B):
+поиск никогда не видит наполовину заполненный индекс, упавший прогон оставляет в работе предыдущую версию,
+повторный запуск безопасен.
 
-1. Transaction + advisory lock: a second concurrent run fails fast instead of racing for the version number.
-2. ``create`` ``<alias>_v<N+1>`` with ``refresh_interval = -1`` (bulk load without per-second refreshes).
-3. Read ``pages`` in ``id`` order by ``read.batch_size``; extract title, body and the text for the vector; get the vector
-   of every page from embedding-service over gRPC (``embedding.concurrency`` calls at a time, go 4); send ``_bulk`` by
-   ``bulk.batch_docs``. A page without a vector fails the run: a document without ``embedding`` would be invisible to
-   kNN (D-go4-6 A).
-4. Restore the refresh interval, refresh, wait for the health status; check ``count`` and the schema version.
-   Anything wrong -> the new index is deleted, the alias stays.
-5. Commit (the lock is released), then one atomic ``_aliases`` request. Every ``remove`` must find the alias where
-   the run saw it, so a concurrent change rejects the whole switch instead of leaving the alias on two indices; the
-   same request also removes the alias from any other ``<alias>_v*``, so two runs that both saw no alias cannot leave
-   it on two versions (``EsSearchIndex.switch_alias``).
-6. Versions below the new one beyond ``index.keep_previous`` are deleted (higher ones may belong to a running build).
+1. Транзакция + advisory lock: второй параллельный прогон сразу падает, а не гонится за номер версии.
+2. ``create`` ``<alias>_v<N+1>`` с ``refresh_interval = -1`` (bulk-загрузка без ежесекундных refresh).
+3. Читаем ``pages`` в порядке ``id`` порциями по ``read.batch_size``; извлекаем title, body и текст для вектора;
+   получаем вектор каждой страницы от embedding-service по gRPC (по ``embedding.concurrency`` вызовов одновременно,
+   go 4); шлём ``_bulk`` по ``bulk.batch_docs``. Страница без вектора валит прогон: документ без ``embedding`` был бы
+   невидим для kNN (D-go4-6 A).
+4. Восстанавливаем refresh interval, делаем refresh, ждём health-статус; проверяем ``count`` и версию схемы.
+   Что-то не так -> новый индекс удаляется, alias остаётся.
+5. Commit (lock освобождается), затем один атомарный запрос ``_aliases``. Каждый ``remove`` должен найти alias там,
+   где его видел прогон, поэтому параллельное изменение отклоняет всё переключение, а не оставляет alias на двух
+   индексах; тот же запрос снимает alias и с любого другого ``<alias>_v*``, поэтому два прогона, которые оба не видели
+   alias, не могут оставить его на двух версиях (``EsSearchIndex.switch_alias``).
+6. Версии ниже новой сверх ``index.keep_previous`` удаляются (более высокие могут принадлежать идущей сборке).
 """
 
 from __future__ import annotations
@@ -72,24 +73,24 @@ class WikiIndexerService:
         self._options = options
 
     async def run(self, report: IndexReport | None = None) -> IndexReport:
-        """``report`` is filled as the run goes: a caller that passes it in still sees progress after a failure."""
+        """``report`` заполняется по ходу прогона: вызывающий, передавший его, видит прогресс и после сбоя."""
         started = time.perf_counter()
         report = report if report is not None else IndexReport(alias=self._options.alias)
         verified = False
         try:
-            async with self._uow.transaction():  # holds the advisory lock; reads are short selects on one connection
+            async with self._uow.transaction():  # держит advisory lock; чтения — короткие select на одном соединении
                 if not await self._pages.try_lock_run():
                     raise IndexerBusyError("another indexer run is in progress")
                 await self._build(report)
                 verified = True
         except BaseException:
-            if verified:  # built and checked, but the commit failed: the index would never be switched to
+            if verified:  # построен и проверен, но commit упал: на этот индекс так и не переключились бы
                 await self._drop_failed(report.index)
             raise
         await self._switch(report)
         try:
             report.deleted_versions = await self._delete_old_versions(report.index, report.previous)
-        except IndexerError:  # the new index already serves: cleanup is retried by the next run
+        except IndexerError:  # новый индекс уже в работе: очистку повторит следующий прогон
             _log.exception("old versions were not deleted; the next run retries")
         report.duration_s = time.perf_counter() - started
         return report
@@ -108,7 +109,7 @@ class WikiIndexerService:
             )
             self._verify(report, await self._index.count(report.index))
             if (version := await self._index.schema_version(report.index)) != SCHEMA_VERSION:
-                # e.g. the index was deleted during the load and auto-created by _bulk with a dynamic mapping
+                # например, индекс удалили во время загрузки, и _bulk создал его заново с dynamic mapping
                 raise IndexBuildError(f"{report.index} has schema version {version}, expected {SCHEMA_VERSION}")
         except BaseException:
             await self._drop_failed(report.index)
@@ -116,13 +117,13 @@ class WikiIndexerService:
 
     async def _switch(self, report: IndexReport) -> None:
         opts = self._options
-        report.switch_sent = True  # set before the await: a cancellation inside it leaves the outcome unknown
+        report.switch_sent = True  # ставится до await: отмена внутри него оставляет исход неизвестным
         try:
             await self._index.switch_alias(opts.alias, to=report.index, remove_from=report.previous)
         except AliasSwitchRejectedError:
-            await self._drop_failed(report.index)  # rejected as a whole: nothing changed, the build is useless
+            await self._drop_failed(report.index)  # отклонено целиком: ничего не изменилось, сборка бесполезна
             raise
-        # Timeout or lost connection propagate without cleanup: the request may have been applied.
+        # Timeout и потеря соединения пробрасываются без очистки: запрос мог быть применён.
         report.switched = True
         _log.info("alias switched", extra={"alias": opts.alias, "index": report.index, "previous": report.previous})
 
@@ -141,7 +142,7 @@ class WikiIndexerService:
                 for failure in result.failures:
                     _log.error("document not indexed", extra={"id": failure.doc_id, "reason": failure.reason})
                 _log.info("bulk sent", extra={"index": report.index, "docs": len(chunk), "indexed": result.indexed})
-                self._check_failures(report)  # stop at once: a broken cluster fails every following chunk too
+                self._check_failures(report)  # останавливаемся сразу: сломанный кластер провалит и все следующие порции
 
     def _draft(self, page: SourcePage, report: IndexReport) -> DocumentDraft | None:
         extracted = extract(page.html, self._options.extraction)
@@ -162,8 +163,8 @@ class WikiIndexerService:
         return None
 
     async def _embed(self, drafts: Sequence[DocumentDraft], report: IndexReport) -> list[IndexDocument]:
-        """One Embed call per document, at most ``embedding_concurrency`` at a time. The first failure cancels the
-        other calls of the batch and fails the run (D-go4-6 A)."""
+        """Один вызов Embed на документ, не больше ``embedding_concurrency`` одновременно. Первый сбой отменяет
+        остальные вызовы порции и валит прогон (D-go4-6 A)."""
         started = time.perf_counter()
         limit = asyncio.Semaphore(self._options.embedding_concurrency)
 
@@ -181,12 +182,12 @@ class WikiIndexerService:
         try:
             async with asyncio.TaskGroup() as group:
                 tasks = [group.create_task(one(draft)) for draft in drafts]
-        except ExceptionGroup as failed:  # surface one cause as the usual IndexerError (exit code 1, no traceback)
+        except ExceptionGroup as failed:  # одна причина наружу как обычный IndexerError (exit code 1, без traceback)
             known = [exc for exc in failed.exceptions if isinstance(exc, IndexerError)]
             if known:
                 raise known[0] from None
             raise EmbeddingError(f"embedding failed: {failed.exceptions[0]!r}") from failed
-        finally:  # the report of a failed run shows the vectors received and the time spent too
+        finally:  # отчёт упавшего прогона тоже показывает полученные векторы и потраченное время
             report.embedded += sum(1 for task in tasks if task.done() and not task.cancelled() and not task.exception())
             report.embedding_s += time.perf_counter() - started
         return [task.result() for task in tasks]
@@ -200,7 +201,7 @@ class WikiIndexerService:
     def _verify(self, report: IndexReport, count: int) -> None:
         self._check_failures(report)
         if report.indexed == 0:
-            # An empty pages table (crawler not run yet) must not replace a serving index with an empty one.
+            # Пустая таблица pages (краулер ещё не запускался) не должна заменить рабочий индекс пустым.
             raise IndexBuildError("no documents were indexed: the alias keeps its current index")
         if count != report.indexed:
             raise IndexBuildError(f"{report.index} holds {count} documents, {report.indexed} were indexed")
@@ -210,15 +211,15 @@ class WikiIndexerService:
         return [v for name in names if (v := parse_version(self._options.alias, name)) is not None]
 
     async def _delete_old_versions(self, current: str, previous: list[str]) -> list[str]:
-        """Keep ``keep_previous`` rollback versions: the indices the alias served before this run come first (a newer
-        leftover of a crashed run was never verified), then the rest by version number."""
+        """Оставляет ``keep_previous`` версий для отката: сначала индексы, на которые alias указывал до этого прогона
+        (более новый остаток упавшего прогона так и не был проверен), затем остальные по номеру версии."""
         alias = self._options.alias
         numbered = sorted(
             ((v, name) for name in await self._index.list_indices(f"{alias}_v*") if (v := parse_version(alias, name))),
             reverse=True,
         )
         current_version = parse_version(alias, current) or 0
-        older = [name for v, name in numbered if v < current_version]  # higher: another run may be building it
+        older = [name for v, name in numbered if v < current_version]  # выше: её может строить другой прогон
         ranked = [name for name in older if name in previous] + [name for name in older if name not in previous]
         doomed = ranked[self._options.keep_previous :]
         for name in doomed:
@@ -227,7 +228,7 @@ class WikiIndexerService:
         return doomed
 
     async def _drop_failed(self, name: str) -> None:
-        # Logged first: if the process is killed during the delete, the name of the leftover is already in the log.
+        # Сначала в лог: если процесс убьют во время удаления, имя остатка уже будет в логе.
         _log.warning("deleting index %s that will not serve; if this run is killed now, delete it by hand", name)
         try:
             await self._index.delete_index(name)

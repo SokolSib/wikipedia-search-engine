@@ -1,4 +1,4 @@
-"""Text for the vector (D-go4-1 B): title + lead paragraphs from the HTML, the body as the fallback."""
+"""Текст для вектора (D-go4-1 B): title + вводные абзацы из HTML, body как запасной вариант."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import pytest
 from wse_indexer.business.index.embedding_text import EmbeddingTextRules, TextSource, embedding_text
 from wse_indexer.business.index.html_extractor import ExtractionRules, extract
 
-# Parsoid HTML as Wikipedia serves it: one <section> per heading, the first one is the lead; infobox before the text.
+# Parsoid HTML, как его отдаёт Wikipedia: по <section> на заголовок, первая — lead; инфобокс перед текстом.
 PARSOID = """<html><body><h1 id="firstHeading">Elasticsearch</h1><div id="mw-content-text">
 <div class="mw-content-ltr mw-parser-output">
 <section><p class="mw-empty-elt"></p>
@@ -25,7 +25,7 @@ def test_parsoid_lead_is_the_first_section_without_infobox_and_footnotes() -> No
     extracted = extract(PARSOID, ExtractionRules())
 
     assert extracted.lead == "Elasticsearch is a search engine based on Lucene. It is developed in Java."
-    assert "[1]" in (extracted.body or "")  # the body keeps everything but script/style (D-go2-4 A)
+    assert "[1]" in (extracted.body or "")  # в body остаётся всё, кроме script/style (D-go2-4 A)
     assert "Original author" in (extracted.body or "")
 
 
@@ -48,7 +48,7 @@ def test_title_and_lead_by_default() -> None:
 @pytest.mark.parametrize(
     ("source", "lead", "expected", "from_body"),
     [
-        (TextSource.LEAD, None, "Lucene. infobox body", True),  # fallback, counted in the report
+        (TextSource.LEAD, None, "Lucene. infobox body", True),  # запасной вариант, учитывается в отчёте
         (TextSource.BODY, "the lead", "Lucene. infobox body", False),
     ],
 )

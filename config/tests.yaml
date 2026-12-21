@@ -1,3 +1,3 @@
-# Test harness (root conftest.py): which PostgreSQL / Elasticsearch the integration tests use.
-# Integration tests create a throwaway database wse_test_<uuid> and drop it afterwards (go-0 decision D7).
-# Env example: TESTS__POSTGRES__HOST=127.0.0.1
+# Тестовая обвязка (корневой conftest.py): какие PostgreSQL / Elasticsearch используют интеграционные тесты.
+# Интеграционные тесты создают одноразовую базу wse_test_<uuid> и удаляют её после себя (решение go-0 D7).
+# Пример env: TESTS__POSTGRES__HOST=127.0.0.1

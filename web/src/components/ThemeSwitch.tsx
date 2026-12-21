@@ -1,4 +1,4 @@
-// Light / dark / system: toggle buttons (aria-pressed) in a labelled group, like the mode tabs; Tab moves between them.
+// Светлая / тёмная / системная: toggle-кнопки (aria-pressed) в подписанной группе, как вкладки режимов; Tab — по ним.
 import { IconDeviceDesktop, IconMoon, IconSun } from '@tabler/icons-react';
 import { useTheme, type Theme } from '../hooks/useTheme';
 import { strings } from '../strings';

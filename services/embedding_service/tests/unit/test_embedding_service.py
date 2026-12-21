@@ -1,4 +1,4 @@
-"""Business: validation of the text, checks of the vector, error mapping (fake model)."""
+"""Бизнес-слой: валидация текста, проверки вектора, отображение ошибок (фейковая модель)."""
 
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ async def test_returns_a_vector_of_the_model_size() -> None:
 
     assert embedding.dims == 384
     assert math.isclose(embedding.norm, 1.0)
-    assert model.calls == ["Elasticsearch is a search engine"]  # the text goes to the model as given
+    assert model.calls == ["Elasticsearch is a search engine"]  # текст уходит в модель как есть
 
 
 @pytest.mark.parametrize("text", ["", "   ", "\n\t"])

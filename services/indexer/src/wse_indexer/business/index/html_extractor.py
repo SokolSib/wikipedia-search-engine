@@ -1,14 +1,15 @@
-"""HTML of a stored page -> title and body (course HW Indexer, steps 2-3). Pure functions, no IO.
+"""HTML сохранённой страницы -> title и body (ДЗ курса Indexer, шаги 2-3). Чистые функции, без IO.
 
-- Title: the whole text of ``h1#firstHeading`` (italic titles have no ``span.mw-page-title-main``), its text nodes glued
-  as they are and whitespace collapsed — the way the crawler stores ``pages.title``, so ``<i>X</i>-Men`` is "X-Men".
-- Body: text of ``body.content_selector`` (``#mw-content-text``) without ``script`` and ``style`` — owner decision
-  go 2 (D-go2-4 A, "minimum of the assignment"); more selectors and whole tail sections (See also, References, …)
-  can be cut by configuration. Text nodes are joined with a space (adjacent table cells and list items would glue
-  otherwise), whitespace is collapsed to one line, and the space a separator leaves before punctuation is removed.
-- Lead (go 4, text for the vector, D-go4-1 B): the paragraphs before the first section heading — in the Parsoid HTML
-  Wikipedia serves the first ``<section>`` of ``.mw-parser-output``, in the classic HTML the ``<p>`` before the first
-  ``h2``. Footnote marks (``[1]``) are dropped from the lead only; the body keeps them (D-go2-4 A).
+- Title: весь текст ``h1#firstHeading`` (у курсивных заголовков нет ``span.mw-page-title-main``), его текстовые узлы
+  склеены как есть, пробелы схлопнуты — так краулер хранит ``pages.title``, поэтому ``<i>X</i>-Men`` — это "X-Men".
+- Body: текст ``body.content_selector`` (``#mw-content-text``) без ``script`` и ``style`` — решение владельца
+  go 2 (D-go2-4 A, "минимум задания"); дополнительные селекторы и целые хвостовые разделы (See also, References, …)
+  можно вырезать конфигурацией. Текстовые узлы соединяются пробелом (иначе соседние ячейки таблиц и пункты списков
+  слиплись бы), пробелы схлопываются в одну строку, а пробел, который разделитель оставляет перед пунктуацией,
+  удаляется.
+- Lead (go 4, текст для вектора, D-go4-1 B): абзацы до первого заголовка раздела — в Parsoid HTML, который отдаёт
+  Wikipedia, это первая ``<section>`` из ``.mw-parser-output``, в классическом HTML — ``<p>`` до первого ``h2``.
+  Знаки сносок (``[1]``) убираются только из lead; в body они остаются (D-go2-4 A).
 """
 
 from __future__ import annotations
@@ -19,14 +20,15 @@ from dataclasses import dataclass
 from selectolax.lexbor import LexborHTMLParser, LexborNode
 
 TITLE_SELECTOR = "h1#firstHeading"
-# MediaWiki 1.44+: <div class="mw-heading mw-heading2"><h2 id="See_also">See also</h2>…</div>; older HTML: a bare <h2>.
+# MediaWiki 1.44+: <div class="mw-heading mw-heading2"><h2 id="See_also">See also</h2>…</div>; старый HTML:
+# голый <h2>.
 _SECTION_HEADINGS = "div.mw-heading2, h2"
 _SPACES = re.compile(r"\s+")
-# Only when the mark ends a word: "by Elastic ." -> "by Elastic.", but "legacy .NET" keeps its space.
+# Только когда знак завершает слово: "by Elastic ." -> "by Elastic.", а у "legacy .NET" пробел остаётся.
 _SPACE_BEFORE = re.compile(r" ([.,;:!?)\]}])(?=\s|$)")
 _SPACE_AFTER = re.compile(r"([(\[{]) ")
 _PARSER_OUTPUT = ".mw-parser-output"
-# Footnotes [1], inline maintenance tags [citation needed], coordinates: not article text.
+# Сноски [1], служебные inline-теги [citation needed], координаты: не текст статьи.
 _LEAD_NOISE = (
     "sup.reference, sup.mw-ref, .mw-ref, sup.noprint, .Inline-Template, #coordinates, .geo-inline-hidden, "
     "style, script, .mw-empty-elt"
@@ -37,20 +39,20 @@ _LEAD_NOISE = (
 class ExtractionRules:
     content_selector: str = "#mw-content-text"
     exclude_selectors: tuple[str, ...] = ("script", "style")
-    exclude_sections: tuple[str, ...] = ()  # level-2 section titles cut with everything up to the next one
-    max_chars: int = 0  # 0 = no limit
+    exclude_sections: tuple[str, ...] = ()  # заголовки разделов 2-го уровня, вырезаются со всем до следующего
+    max_chars: int = 0  # 0 = без лимита
 
 
 @dataclass(frozen=True, slots=True)
 class Extracted:
     title: str | None
-    body: str | None  # None: the content container is missing
-    lead: str | None = None  # None: no paragraph before the first section
+    body: str | None  # None: нет контейнера контента
+    lead: str | None = None  # None: нет абзаца до первого раздела
 
 
 def extract(html: str, rules: ExtractionRules) -> Extracted:
     tree = LexborHTMLParser(html)
-    lead = extract_lead(tree, rules)  # before the body: extract_body removes nodes from the tree
+    lead = extract_lead(tree, rules)  # до body: extract_body удаляет узлы из дерева
     return Extracted(title=extract_title(tree), body=extract_body(tree, rules), lead=lead)
 
 
@@ -58,8 +60,9 @@ def extract_title(tree: LexborHTMLParser) -> str | None:
     node = tree.css_first(TITLE_SELECTOR)
     if node is None:
         return None
-    # No separator: "<i>X</i>-Men" must stay "X-Men" (a heading has no cells or list items to keep apart). Same
-    # normalization as the crawler's page_parser, so h1 and pages.title compare equal (title_mismatches).
+    # Без разделителя: "<i>X</i>-Men" должно остаться "X-Men" (в заголовке нет ячеек и пунктов списков, которые
+    # надо разделять). Та же нормализация, что в page_parser краулера, поэтому h1 и pages.title совпадают
+    # при сравнении (title_mismatches).
     return " ".join(node.text(separator="").split()) or None
 
 
@@ -87,10 +90,10 @@ def extract_lead(tree: LexborHTMLParser, rules: ExtractionRules) -> str | None:
 def _lead_paragraphs(root: LexborNode) -> list[LexborNode]:
     children = list(root.iter())
     first_section = next((child for child in children if child.tag == "section"), None)
-    if first_section is not None:  # Parsoid: <section> per heading, the first one is the lead
+    if first_section is not None:  # Parsoid: <section> на каждый заголовок, первая — это lead
         return [child for child in first_section.iter() if child.tag == "p"]
     lead: list[LexborNode] = []
-    for child in children:  # classic HTML: siblings up to the first level-2 heading
+    for child in children:  # классический HTML: соседи до первого заголовка 2-го уровня
         if _is_section_heading(child):
             break
         if child.tag == "p":
@@ -99,30 +102,31 @@ def _lead_paragraphs(root: LexborNode) -> list[LexborNode]:
 
 
 def _paragraph_text(node: LexborNode) -> str:
-    copy = LexborHTMLParser(node.html or "")  # a separate tree: the body keeps the nodes dropped here
+    copy = LexborHTMLParser(node.html or "")  # отдельное дерево: в body остаются узлы, выброшенные здесь
     _remove(list(copy.css(_LEAD_NOISE)))
     for line_break in copy.css("br"):
         line_break.replace_with(" ")
     root = copy.body
-    # Inside one paragraph text nodes are glued as they are: "<b>Wiki</b>pedia", "<a>open</a>-source", "<a>X</a>'s"
-    # must stay words (the body joins nodes with a space for table cells and list items; a paragraph has neither).
+    # Внутри одного абзаца текстовые узлы склеиваются как есть: "<b>Wiki</b>pedia", "<a>open</a>-source",
+    # "<a>X</a>'s" должны остаться словами (body соединяет узлы пробелом ради ячеек таблиц и пунктов списков;
+    # в абзаце их нет).
     return normalize_text(root.text(separator="")) if root is not None else ""
 
 
 def normalize_text(text: str) -> str:
-    """One line: whitespace runs -> one space; no space before ``.,;:!?)]}`` ending a word, none after ``([{``."""
+    """Одна строка: серии пробелов -> один пробел; нет пробела перед ``.,;:!?)]}`` в конце слова и после ``([{``."""
     line = _SPACES.sub(" ", text).strip()
     return _SPACE_AFTER.sub(r"\1", _SPACE_BEFORE.sub(r"\1", line))
 
 
 def _section_nodes(container: LexborNode, titles: set[str]) -> list[LexborNode]:
-    """A matching level-2 heading and its following siblings up to the next level-2 heading."""
+    """Подходящий заголовок 2-го уровня и следующие за ним соседи до следующего заголовка 2-го уровня."""
     found: list[LexborNode] = []
     for heading in container.css(_SECTION_HEADINGS):
         if heading.tag == "h2" and _is_wrapped_heading(heading):
-            continue  # handled through its wrapper div
-        # Real markup: <div class="mw-heading2"><h2>See also</h2><span class="mw-editsection">[edit]</span></div> —
-        # compare the h2 text only.
+            continue  # обрабатывается через обёртку div
+        # Реальная разметка: <div class="mw-heading2"><h2>See also</h2><span class="mw-editsection">[edit]</span></div>
+        # — сравниваем только текст h2.
         title_node = heading.css_first("h2") if heading.tag == "div" else heading
         if title_node is None or normalize_text(title_node.text(separator=" ")).casefold() not in titles:
             continue
@@ -135,16 +139,16 @@ def _section_nodes(container: LexborNode, titles: set[str]) -> list[LexborNode]:
 
 
 def _remove(nodes: list[LexborNode]) -> None:
-    """Decompose only the outermost nodes: a node inside an already removed subtree must not be touched again."""
+    """Удаляет только самые внешние узлы: узел внутри уже удалённого поддерева повторно трогать нельзя."""
     marked = {node.mem_id for node in nodes}
     outermost: dict[int, LexborNode] = {}
-    for node in nodes:  # first pass only reads the tree
+    for node in nodes:  # первый проход только читает дерево
         parent = node.parent
         while parent is not None and parent.mem_id not in marked:
             parent = parent.parent
         if parent is None:
             outermost[node.mem_id] = node
-    for node in outermost.values():  # disjoint subtrees: safe to free in any order
+    for node in outermost.values():  # непересекающиеся поддеревья: освобождать можно в любом порядке
         node.decompose()
 
 
@@ -162,7 +166,7 @@ def _is_section_heading(node: LexborNode) -> bool:
 
 
 def truncate(text: str, max_chars: int) -> str:
-    """At most ``max_chars`` characters, cut at a word boundary when there is one; 0 = no limit."""
+    """Не больше ``max_chars`` символов, обрезка по границе слова, если она есть; 0 = без лимита."""
     if not max_chars or len(text) <= max_chars:
         return text
     if text[max_chars] == " ":

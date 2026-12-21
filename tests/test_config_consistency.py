@@ -1,4 +1,4 @@
-"""Rule "every key is visible in config/" (RULES §7.1): schemas and YAML files agree for every service."""
+"""Правило «каждый ключ виден в config/» (RULES §7.1): схемы и YAML-файлы согласованы для каждого сервиса."""
 
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ def schemas(harness_schema: type[SettingsModel]) -> dict[str, type[SettingsModel
 
 
 def placeholder_env() -> dict[str, str]:
-    """A dummy value for every ``${VAR}`` used in config/ — files are validated without real secrets."""
+    """Фиктивное значение для каждого ``${VAR}`` из config/ — файлы валидируются без настоящих секретов."""
     names = {name for path in CONFIG_DIR.glob("*.yaml") for name in PLACEHOLDER.findall(path.read_text("utf-8"))}
     return dict.fromkeys(names, "placeholder")
 
@@ -44,7 +44,7 @@ def test_every_service_configuration_passes_its_schema(schemas: dict[str, type[S
         load_settings(service, schema, config_dir=CONFIG_DIR, environ=placeholder_env())
 
 
-# Read by tools that are not Python: their own schema checks them (web: web/config.schema.json, Vitest and the build).
+# Читаются не-Python инструментами: их проверяет собственная схема (web: web/config.schema.json, Vitest и сборка).
 NON_PYTHON = {"web": ROOT / "web" / "config.schema.json"}
 
 
@@ -65,7 +65,8 @@ def test_every_common_section_is_used_by_some_service(schemas: dict[str, type[Se
 
 
 def test_web_stays_within_the_limits_of_search_api() -> None:
-    """The UI asks what search-api allows: past these limits every semantic search or suggestion would be a 422."""
+    """UI запрашивает то, что допускает search-api: за этими пределами любой семантический поиск или подсказка
+    дали бы 422."""
     web = read_yaml(CONFIG_DIR / "web.yaml")
     api = read_yaml(CONFIG_DIR / "search-api.yaml")
 

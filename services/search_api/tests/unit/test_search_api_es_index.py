@@ -1,4 +1,4 @@
-"""``EsSearchIndex`` error mapping and readiness without Elasticsearch: a stub client raises what the real one raises."""
+"""Отображение ошибок и readiness ``EsSearchIndex`` без Elasticsearch: клиент-заглушка бросает то же, что настоящий."""
 
 from __future__ import annotations
 
@@ -40,7 +40,7 @@ def _response(**overrides: Any) -> dict[str, Any]:
 
 
 class _StubClient:
-    """``search`` and ``indices.get_mapping`` (``outcome`` is the response body or the exception to raise)."""
+    """``search`` и ``indices.get_mapping`` (``outcome`` — тело ответа или исключение, которое надо бросить)."""
 
     def __init__(self, outcome: dict[str, Any] | Exception) -> None:
         self._outcome = outcome
@@ -88,7 +88,7 @@ async def test_search_maps_body_to_client_arguments() -> None:
     ("raised", "expected"),
     [
         (NotFoundError("index_not_found_exception", _meta(404), {}), IndexUnavailableError),
-        (ConnectionTimeout("read timed out"), SearchTimeoutError),  # a TransportError subclass: must win over it
+        (ConnectionTimeout("read timed out"), SearchTimeoutError),  # подкласс TransportError: должен победить его
         (ConnectionError("connection refused"), SearchUnavailableError),
         (ApiError("es_rejected_execution_exception", _meta(429), {}), SearchUnavailableError),
         (ApiError("circuit_breaking_exception", _meta(503), {}), SearchUnavailableError),
@@ -151,7 +151,7 @@ async def test_ready_index_uses_the_search_timeout() -> None:
 
     assert readiness.checks == {"elasticsearch": "ok", "index": "ok"}
     assert client.calls == [{"index": "wiki_pages"}]
-    assert client.options_calls == [{"request_timeout": 1.0}]  # not the client default of 10 s
+    assert client.options_calls == [{"request_timeout": 1.0}]  # не умолчание клиента в 10 s
 
 
 async def test_index_built_with_other_dims_is_not_ready() -> None:

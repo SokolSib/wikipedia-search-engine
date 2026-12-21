@@ -1,4 +1,4 @@
-// GET of JSON with a timeout and the caller's cancellation; failures become ApiError.
+// GET JSON с таймаутом и отменой со стороны вызывающего; сбои превращаются в ApiError.
 import type { ErrorResponseDto } from './dto';
 import { ApiError } from './errors';
 
@@ -7,7 +7,7 @@ export type Params = Record<string, string | number | undefined>;
 export interface GetOptions {
   signal?: AbortSignal;
   timeoutMs: number;
-  /** HTTP statuses whose body is still the answer (e.g. 503 of /ready). */
+  /** HTTP-статусы, тело которых всё равно является ответом (напр. 503 от /ready). */
   acceptStatuses?: readonly number[];
 }
 
@@ -20,7 +20,7 @@ export function withParams(url: string, params: Params): string {
   return text ? `${url}?${text}` : url;
 }
 
-/** AbortSignal.any where the browser has it (Chrome 116, Safari 17.4); the same by hand below Vite's build target. */
+/** AbortSignal.any, где он есть в браузере (Chrome 116, Safari 17.4); ниже build target Vite — то же вручную. */
 function eitherSignal(a: AbortSignal, b: AbortSignal): AbortSignal {
   if (typeof AbortSignal.any === 'function') return AbortSignal.any([a, b]);
   const controller = new AbortController();
@@ -45,7 +45,7 @@ export async function getJson<T>(url: string, options: GetOptions): Promise<T> {
   try {
     response = await fetch(url, { signal, headers: { Accept: 'application/json' } });
   } catch (error) {
-    if (options.signal?.aborted) throw error; // cancelled by the caller (a newer query): not a failure
+    if (options.signal?.aborted) throw error; // отменено вызывающим (более новый запрос): не сбой
     if (timeout.aborted) throw new ApiError('timeout', `no answer in ${options.timeoutMs} ms`);
     throw new ApiError('network', error instanceof Error ? error.message : 'network error');
   }

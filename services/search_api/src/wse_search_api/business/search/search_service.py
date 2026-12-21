@@ -1,7 +1,7 @@
-"""BM25 search: validation -> normalization -> query builder -> Elasticsearch (lesson 4, course HW "BM25 Search API").
+"""Поиск BM25: валидация -> нормализация -> query builder -> Elasticsearch (урок 4, ДЗ курса "BM25 Search API").
 
-Limits come from ``config/search-api.yaml`` (sections query, paging); a request beyond them is rejected here, before
-Elasticsearch, with an error ``api`` turns into 422/400 (analysis D-go3-2).
+Лимиты берутся из ``config/search-api.yaml`` (секции query, paging); запрос сверх них отклоняется здесь, до
+Elasticsearch, ошибкой, которую ``api`` превращает в 422/400 (analysis D-go3-2).
 """
 
 from __future__ import annotations
@@ -32,8 +32,8 @@ class SearchLimits:
     max_query_terms: int = 32
     default_size: int = 10
     max_size: int = 50
-    max_window: int = 10_000  # Elasticsearch index.max_result_window
-    timeout_ms: int = 500  # "timeout" of the _search body
+    max_window: int = 10_000  # index.max_result_window в Elasticsearch
+    timeout_ms: int = 500  # "timeout" в теле _search
 
 
 class WikiSearchService:

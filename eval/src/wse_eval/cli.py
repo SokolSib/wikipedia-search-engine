@@ -1,10 +1,10 @@
-"""``python -m wse_eval`` — evaluate search quality against a running search-api.
+"""``python -m wse_eval`` — оценка качества поиска на запущенном search-api.
 
-    run   — metrics of the golden set for one configuration (``--endpoint``, defaults of the service + ``--param``)
-    pool  — union of the top ``--depth`` hits of several configurations per query: candidates for judging;
-            a configuration may name its endpoint: ``--param-set "endpoint=semantic"``
+    run   — метрики golden set для одной конфигурации (``--endpoint``, умолчания сервиса + ``--param``)
+    pool  — объединение top ``--depth`` хитов нескольких конфигураций по каждому запросу: кандидаты на оценку;
+            конфигурация может указать свой endpoint: ``--param-set "endpoint=semantic"``
 
-Exit codes: 0 — done; 1 — search-api unreachable or answered with an error; 2 — bad arguments or golden set.
+Коды выхода: 0 — готово; 1 — search-api недоступен или ответил ошибкой; 2 — неверные аргументы или golden set.
 """
 
 from __future__ import annotations
@@ -30,9 +30,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         queries = load_golden(args.queries)
         params_sets = [_params(raw) for raw in (args.param_set or [""])] if args.command == "pool" else []
         params = _params(",".join(args.param or [])) if args.command == "run" else {}
-        # bad arguments are exit code 2 before any request, not "search-api unreachable" (1) halfway through a pool
+        # неверные аргументы — код выхода 2 до любого запроса, а не «search-api недоступен» (1) посреди pool
         if args.command == "run":
-            if "endpoint" in params:  # pool reads it from --param-set; here it would go to search-api as a query param
+            if "endpoint" in params:  # pool читает его из --param-set; здесь он ушёл бы в search-api как query-параметр
                 raise ValueError("set the endpoint with --endpoint, not --param endpoint=...")
             check_request(params, args.endpoint)
         for params_set in params_sets:
@@ -68,10 +68,10 @@ def main(argv: Sequence[str] | None = None) -> int:
                         found.update(dict.fromkeys(ranked))
                     pool[query.id] = list(found)
                 print(yaml.safe_dump(pool, allow_unicode=True, sort_keys=False))
-    except (httpx.HTTPError, RuntimeError, ValueError) as exc:  # ValueError: a hit URL is not a /wiki/ page
+    except (httpx.HTTPError, RuntimeError, ValueError) as exc:  # ValueError: URL хита — не страница /wiki/
         print(f"error: {exc}", file=sys.stderr)
         return 1
-    except KeyError as exc:  # 200 with another body: not search-api, or an incompatible version of it
+    except KeyError as exc:  # 200 с другим телом: не search-api или его несовместимая версия
         print(f"error: the search-api answer has no field {exc}: is --api a search-api?", file=sys.stderr)
         return 1
     return 0
@@ -108,7 +108,7 @@ def _parser() -> argparse.ArgumentParser:
 def _positive(raw: str) -> int:
     value = int(raw)
     if value < 1:
-        raise argparse.ArgumentTypeError(f"must be >= 1, got {value}")  # argparse exits with 2: a bad argument
+        raise argparse.ArgumentTypeError(f"must be >= 1, got {value}")  # argparse выходит с кодом 2: неверный аргумент
     return value
 
 

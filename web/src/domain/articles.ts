@@ -1,5 +1,5 @@
-// Article helpers: the Wikipedia title of a page URL (for thumbnails), the letter of its placeholder tile and the link
-// itself only when it is http(s).
+// Хелперы статей: заголовок Википедии по URL страницы (для миниатюр), буква плитки-заглушки и сама ссылка —
+// только если она http(s).
 export function wikiTitleOf(url: string): string | null {
   const match = /\/wiki\/([^?#]+)/u.exec(url);
   if (!match?.[1]) return null;
@@ -15,7 +15,7 @@ export function initialOf(title: string): string {
   return (letter ?? '?').toUpperCase();
 }
 
-/** en.wikipedia.org › wiki › Apache_Lucene — the address as a breadcrumb, like search engines show it. */
+/** en.wikipedia.org › wiki › Apache_Lucene — адрес в виде хлебных крошек, как его показывают поисковики. */
 export function displayUrl(url: string): string {
   try {
     const parsed = new URL(url);
@@ -25,7 +25,7 @@ export function displayUrl(url: string): string {
   }
 }
 
-/** The URL as a link target only when it is http(s): a `javascript:` or `data:` URL from the API is never opened. */
+/** URL как цель ссылки, только если он http(s): URL `javascript:` или `data:` из API никогда не открывается. */
 export function safeArticleUrl(url: string): string | undefined {
   return /^https?:\/\//iu.test(url) ? url : undefined;
 }

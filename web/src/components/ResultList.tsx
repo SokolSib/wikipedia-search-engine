@@ -1,4 +1,4 @@
-// One mode's page of results: thumbnail, title, address, raw score; in the hybrid mode also the BM25 and kNN places.
+// Страница результатов одного режима: миниатюра, заголовок, адрес, сырой score; в hybrid — ещё места в BM25 и kNN.
 import { displayUrl, safeArticleUrl } from '../domain/articles';
 import type { SearchMode } from '../domain/modes';
 import type { Hit } from '../domain/ranks';
@@ -10,9 +10,9 @@ import { Thumbnail } from './Thumbnail';
 interface Props {
   mode: SearchMode;
   hits: readonly Hit[];
-  /** Number of the first hit (1 on the first page). */
+  /** Номер первого хита (1 на первой странице). */
   start: number;
-  /** Hybrid only: url -> place in the BM25 and kNN lists. */
+  /** Только hybrid: url -> место в списках BM25 и kNN. */
   sources?: { bm25: Map<string, number>; semantic: Map<string, number> };
   stale: boolean;
 }

@@ -1,7 +1,7 @@
-"""The real model (all-MiniLM-L6-v2 at the pinned revision): 384, length 1, meaning (HW Embedding Service).
+"""Настоящая модель (all-MiniLM-L6-v2 на запиненной revision): 384, длина 1, смысл (ДЗ Embedding Service).
 
-Needs the model in the Hugging Face cache (downloaded once: locally ``%USERPROFILE%\\.cache\\huggingface``, in CI a
-cached directory). Loaded once per module: about a second on CPU.
+Нужна модель в кэше Hugging Face (скачивается один раз: локально ``%USERPROFILE%\\.cache\\huggingface``, в CI —
+закэшированный каталог). Загружается один раз на модуль: около секунды на CPU.
 """
 
 from __future__ import annotations
@@ -32,7 +32,7 @@ def service() -> Iterator[EmbeddingService]:
 
 
 def cosine(a: tuple[float, ...], b: tuple[float, ...]) -> float:
-    return sum(x * y for x, y in zip(a, b, strict=True))  # vectors are normalized
+    return sum(x * y for x, y in zip(a, b, strict=True))  # векторы нормализованы
 
 
 async def test_vector_has_384_dimensions_and_length_1(service: EmbeddingService) -> None:
@@ -49,7 +49,7 @@ async def test_same_text_same_vector(service: EmbeddingService) -> None:
 
 
 async def test_similar_meaning_is_closer_than_unrelated(service: EmbeddingService) -> None:
-    """The example of the assignment: "How search engines work" near "Search Engine" and "Information Retrieval"."""
+    """Пример из задания: "How search engines work" рядом с "Search Engine" и "Information Retrieval"."""
     query = (await service.embed("How search engines work")).vector
     related = [(await service.embed(text)).vector for text in ("Search Engine", "Information Retrieval")]
     unrelated = [(await service.embed(text)).vector for text in ("Banana bread recipe", "Ada Lovelace")]

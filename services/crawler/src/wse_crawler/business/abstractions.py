@@ -1,5 +1,5 @@
-"""Business services of the crawler. ``Crawler.Crawl(seed) error`` of the assignment maps to ``crawl(seed)``:
-the error is an exception (``CrawlError``), the result is a report."""
+"""Бизнес-сервисы crawler. ``Crawler.Crawl(seed) error`` из задания соответствует ``crawl(seed)``:
+ошибка — это исключение (``CrawlError``), результат — отчёт."""
 
 from __future__ import annotations
 

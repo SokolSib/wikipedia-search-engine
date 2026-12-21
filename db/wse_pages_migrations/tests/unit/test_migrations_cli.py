@@ -1,4 +1,4 @@
-"""CLI exit codes: a database error is one log line and exit code 1, never a traceback with exit code 1 by accident."""
+"""Коды выхода CLI: ошибка БД — одна строка лога и код 1, а не traceback, случайно давший код 1."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ CONFIG_DIR = Path(__file__).parents[4] / "config"
 
 
 class FailingRunner:
-    """Stands in for ``MigrationRunner``: every command raises the given error."""
+    """Подменяет ``MigrationRunner``: каждая команда выбрасывает заданную ошибку."""
 
     def __init__(self, error: Exception) -> None:
         self.error = error
@@ -41,7 +41,7 @@ def test_database_errors_exit_1_with_a_log_line(
 ) -> None:
     monkeypatch.setenv("WSE_CONFIG_DIR", str(CONFIG_DIR))
     monkeypatch.setenv("PG_PASSWORD", "placeholder")
-    monkeypatch.setattr(cli, "configure_logging", lambda settings: None)  # keep pytest's log capture handler
+    monkeypatch.setattr(cli, "configure_logging", lambda settings: None)  # сохранить обработчик захвата логов pytest
     monkeypatch.setattr(cli, "MigrationRunner", lambda *args, **kwargs: FailingRunner(error))
 
     assert cli.main([command]) == 1

@@ -1,24 +1,24 @@
-# Crawler (services/crawler). Overrides config/common.yaml. Every key: docs/tuning.md, section Crawler.
-# Env example: CRAWLER__CRAWL__MAX_PAGES=20, CRAWLER__POSTGRES__HOST=postgres
+# Краулер (services/crawler). Переопределяет config/common.yaml. Все ключи: docs/tuning.md, раздел Crawler.
+# Пример env: CRAWLER__CRAWL__MAX_PAGES=20, CRAWLER__POSTGRES__HOST=postgres
 
 crawl:
-  seed_url: https://en.wikipedia.org/wiki/Elasticsearch   # assignment
-  max_depth: 2                                            # assignment: BFS depth, seed = 0
-  max_pages: 100                                          # assignment: rows in pages
-  allowed_host: en.wikipedia.org                          # never leave English Wikipedia
+  seed_url: https://en.wikipedia.org/wiki/Elasticsearch   # задание
+  max_depth: 2                                            # задание: глубина BFS, seed = 0
+  max_pages: 100                                          # задание: строк в pages
+  allowed_host: en.wikipedia.org                          # не уходим за пределы английской Википедии
   excluded_namespaces: [Special, File, Help, Talk, User, Wikipedia, Template, Category, Portal,
                         Draft, Module, MediaWiki, TimedText,
-                        Image, Media, Project, WP, CAT]       # aliases; plus every "<Namespace> talk" (rule in code)
-  content_selector: "#mw-content-text"                    # links are taken only from the article body
+                        Image, Media, Project, WP, CAT]       # алиасы; плюс все "<Namespace> talk" (правило в коде)
+  content_selector: "#mw-content-text"                    # ссылки берутся только из тела статьи
 
 http:
-  concurrency: 4            # parallel downloads; the rate limit below is the stronger bound
-  rate_limit_rps: 2         # request starts per second, all workers together (politeness)
+  concurrency: 4            # параллельные загрузки; лимит частоты ниже ограничивает сильнее
+  rate_limit_rps: 2         # стартов запросов в секунду на всех воркеров вместе (вежливость)
   request_timeout_s: 10
-  max_retries: 3            # 429 / 5xx / network only
-  backoff_base_s: 0.5       # exponential backoff with jitter: 0.5, 1, 2 s ...
-  max_backoff_s: 30         # cap for backoff and Retry-After
-  max_redirects: 5          # HTTP redirects (e.g. lower-case title -> 301)
+  max_retries: 3            # только 429 / 5xx / сетевые ошибки
+  backoff_base_s: 0.5       # экспоненциальный backoff с jitter: 0.5, 1, 2 с ...
+  max_backoff_s: 30         # потолок для backoff и Retry-After
+  max_redirects: 5          # HTTP-редиректы (например, заголовок в нижнем регистре -> 301)
   user_agent: "wikipedia-search-engine/0.1.0 (+https://github.com/SokolSib/wikipedia-search-engine)"
   respect_robots: true
-  max_html_bytes: 5242880   # 5 MiB; the largest articles are well below 2 MiB
+  max_html_bytes: 5242880   # 5 MiB; самые большие статьи заметно меньше 2 MiB

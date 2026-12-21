@@ -1,8 +1,8 @@
-"""``python -m wse_crawler [--seed URL]`` — one crawl run (one-shot container in docker compose).
+"""``python -m wse_crawler [--seed URL]`` — один запуск обхода (one-shot контейнер в docker compose).
 
-Exit codes: 0 — done (also when the page budget was already used: nothing to do); 1 — the run failed (database
-unreachable, robots.txt unavailable, bad seed, unexpected error); 2 — configuration or argument error;
-130 — interrupted (Ctrl+C / SIGTERM): stored pages stay, the next run resumes.
+Коды выхода: 0 — готово (и когда бюджет страниц уже исчерпан: делать нечего); 1 — запуск упал (БД
+недоступна, robots.txt недоступен, плохой seed, непредвиденная ошибка); 2 — ошибка конфигурации или аргумента;
+130 — прерван (Ctrl+C / SIGTERM): сохранённые страницы остаются, следующий запуск продолжит.
 """
 
 from __future__ import annotations
@@ -43,9 +43,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     configure_logging(settings.logging)
     log_snapshot(_log, loaded)
 
-    # ``except*``: a worker's error leaves the crawler's TaskGroup wrapped in an ExceptionGroup, a plain
-    # ``except CrawlError`` would never match it. ``except*`` matches both the bare and the grouped error.
-    # ``return`` is not allowed inside ``except*``, hence the exit code variable.
+    # ``except*``: ошибка воркера выходит из TaskGroup crawler обёрнутой в ExceptionGroup, и обычный
+    # ``except CrawlError`` её никогда не поймает. ``except*`` ловит и голую, и сгруппированную ошибку.
+    # ``return`` внутри ``except*`` запрещён, отсюда переменная с кодом выхода.
     exit_code: int | None = None
     try:
         report = run(crawl(settings, args.seed or settings.crawl.seed_url))
@@ -57,7 +57,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         exit_code = 1
     except* KeyboardInterrupt, asyncio.CancelledError:
         _log.warning("interrupted: stored pages are kept, run again to resume")
-        exit_code = EXIT_INTERRUPTED  # wins over an error raised at the same time: the run was stopped on purpose
+        exit_code = EXIT_INTERRUPTED  # важнее ошибки, возникшей одновременно: запуск остановили намеренно
     if exit_code is not None:
         return exit_code
     print(json.dumps(report.summary(), ensure_ascii=False, indent=2))
@@ -71,10 +71,10 @@ async def crawl(settings: CrawlerSettings, seed: str) -> CrawlReport:
 
 
 def _cancel_on_sigterm() -> None:
-    """``docker stop`` sends SIGTERM: cancel the crawl task so the TaskGroup, the HTTP client and the pool close cleanly.
+    """``docker stop`` шлёт SIGTERM: отменить задачу обхода, чтобы TaskGroup, HTTP-клиент и пул закрылись чисто.
 
-    POSIX: a loop signal handler cancels the main task. Windows has no loop signal handlers: SIGTERM is mapped to
-    ``KeyboardInterrupt`` (same path as Ctrl+C).
+    POSIX: обработчик сигнала в loop отменяет главную задачу. На Windows обработчиков сигналов в loop нет: SIGTERM
+    отображается в ``KeyboardInterrupt`` (тот же путь, что и Ctrl+C).
     """
     task = asyncio.current_task()
     try:

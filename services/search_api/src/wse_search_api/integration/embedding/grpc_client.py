@@ -1,12 +1,12 @@
-"""``EmbeddingClient`` of search-api: the shared client of ``wse_contracts.embedding.client`` (D-go5-4 B) with its
-errors translated into search-api domain errors, so ``business`` never sees gRPC.
+"""``EmbeddingClient`` в search-api: общий клиент из ``wse_contracts.embedding.client`` (D-go5-4 B), чьи ошибки
+переведены в доменные ошибки search-api, так что ``business`` никогда не видит gRPC.
 
-One channel per process, created in ``host``. Every call has the deadline ``embedding.timeout_ms`` (lesson 5: the
-whole search, embedding included, fits in ~200-300 ms); no retries between services (architecture.md §4).
-The size of the returned vector is checked against ``EMBEDDING_DIMS`` of the contract (384): another model behind the
-service would make kNN fail in Elasticsearch with a 400 — it is reported as a broken contract (502) instead. ``/ready``
-compares the same number with ``dims`` of the index mapping (``EsSearchIndex.readiness``), so an index built with other
-dims is caught by the probe, not by every ``/semantic`` call.
+Один канал на процесс, создаётся в ``host``. У каждого вызова deadline ``embedding.timeout_ms`` (урок 5: весь
+поиск вместе с embedding укладывается в ~200-300 мс); без ретраев между сервисами (architecture.md §4).
+Размерность возвращённого вектора сверяется с ``EMBEDDING_DIMS`` из контракта (384): другая модель за сервисом
+уронила бы kNN в Elasticsearch с 400 — вместо этого это сообщается как нарушенный контракт (502). ``/ready``
+сверяет то же число с ``dims`` в mapping индекса (``EsSearchIndex.readiness``), так что индекс, собранный с другой
+размерностью, ловит проба, а не каждый вызов ``/semantic``.
 """
 
 from __future__ import annotations
@@ -39,7 +39,7 @@ class GrpcEmbeddingClient:
             _log.warning("embedding timeout", extra={"error": str(exc)})
             raise EmbeddingTimeoutError("embedding-service did not answer in time") from exc
         except EmbeddingServiceUnavailableError as exc:
-            _log.warning("embedding unavailable", extra={"error": str(exc)})  # names the address: log, not client
+            _log.warning("embedding unavailable", extra={"error": str(exc)})  # называет адрес: в лог, не клиенту
             raise EmbeddingUnavailableError("embedding-service is unavailable") from exc
         except EmbeddingServiceRejectedError as exc:
             _log.warning("embedding failed", extra={"error": str(exc)})

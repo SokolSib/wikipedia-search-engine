@@ -1,7 +1,8 @@
-"""The service assembled by ``host.container`` against real PostgreSQL; Wikipedia is the synthetic mini-wiki.
+"""Сервис, собранный ``host.container``, против настоящего PostgreSQL; Википедия — синтетическая mini-wiki.
 
-Acceptance criteria of the assignment checked with SQL: pages stored with every field (AC-2), no duplicates (AC-3),
-``max_pages`` (AC-6), depth (AC-5, from the report: the table has no depth column), rerun downloads nothing (AC-7).
+Критерии приёмки задания проверяются SQL: страницы сохранены со всеми полями (AC-2), дублей нет (AC-3),
+``max_pages`` (AC-6), глубина (AC-5, по отчёту: в таблице нет колонки глубины), повторный запуск ничего
+не качает (AC-7).
 """
 
 from __future__ import annotations
@@ -35,7 +36,7 @@ async def settings(pg_database: PostgresSettings) -> CrawlerSettings:
 
 
 def site() -> MiniWiki:
-    wiki = MiniWiki().tree("Root", fanout=4, depth=3)  # 85 pages, deeper than max_depth
+    wiki = MiniWiki().tree("Root", fanout=4, depth=3)  # 85 страниц, глубже max_depth
     wiki.pages["Root"] = wiki.pages["Root"].replace("</p>", f'<a href="{url("Root.1_alias")}">alias</a></p>')
     return wiki.alias("Root.1_alias", "Root.1")
 
@@ -65,7 +66,7 @@ async def test_crawl_stores_pages_within_limits_without_duplicates(settings: Cra
     assert isinstance(oldest, datetime) and isinstance(newest, datetime)
     assert started - timedelta(seconds=5) <= oldest <= newest <= datetime.now(UTC).replace(tzinfo=None)  # UTC
     assert report.max_depth_seen <= 2
-    assert report.skipped[SkipReason.DUPLICATE] == 1  # the wiki redirect Root.1_alias -> Root.1
+    assert report.skipped[SkipReason.DUPLICATE] == 1  # вики-редирект Root.1_alias -> Root.1
     assert sql(settings, "SELECT title FROM pages WHERE url = 'https://en.wikipedia.org/wiki/Root.1'") == [("Root.1",)]
 
 
@@ -80,14 +81,14 @@ async def test_rerun_downloads_nothing_and_adds_no_rows(settings: CrawlerSetting
     assert wiki.requests == []
     assert report.saved == []
     assert sql(settings, "SELECT id, url FROM pages ORDER BY id") == before
-    # every stored page is restored from PostgreSQL with the depth it had in the first run
+    # каждая сохранённая страница восстанавливается из PostgreSQL с той глубиной, что была в первом запуске
     assert {(p.url, p.depth) for p in report.restored} == {(p.url, p.depth) for p in first.saved}
 
 
 async def test_run_after_a_smaller_run_resumes_up_to_the_limit(settings: CrawlerSettings) -> None:
-    """A run with ``max_pages = 5``, then one with the full limit: stored pages are not requested again, their links
-    come from PostgreSQL, and the second run tops the table up to the limit. The same path an interrupted run takes
-    (each page is committed on its own), without the interruption itself."""
+    """Запуск с ``max_pages = 5``, затем с полным лимитом: сохранённые страницы повторно не запрашиваются, их ссылки
+    берутся из PostgreSQL, а второй запуск дополняет таблицу до лимита. Тот же путь, что и у прерванного запуска
+    (каждая страница коммитится отдельно), но без самого прерывания."""
     wiki = site()
     small = settings.model_copy(update={"crawl": settings.crawl.model_copy(update={"max_pages": 5})})
     await run(small, wiki)

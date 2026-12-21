@@ -1,4 +1,4 @@
-"""Per-request access to the services built once by ``host`` (stored on ``app.state`` by the lifespan)."""
+"""Доступ из запроса к сервисам, которые ``host`` собирает один раз (lifespan кладёт их в ``app.state``)."""
 
 from __future__ import annotations
 

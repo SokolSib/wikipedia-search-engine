@@ -1,4 +1,4 @@
-"""Defaults match the assignment (RULES §7.2); a wrong value stops the service with the key named."""
+"""Значения по умолчанию = задание (RULES §7.2); неверное значение останавливает сервис с именем ключа."""
 
 from __future__ import annotations
 
@@ -77,10 +77,10 @@ def test_cli_exits_2_on_configuration_error(
 
 
 def _fail_crawl_with(monkeypatch: pytest.MonkeyPatch, error: BaseException) -> None:
-    """Run the CLI on the repository config with ``crawl()`` replaced by one that raises ``error``."""
+    """Запустить CLI на конфиге репозитория, заменив ``crawl()`` на функцию, выбрасывающую ``error``."""
     monkeypatch.setenv("WSE_CONFIG_DIR", str(CONFIG_DIR))
     monkeypatch.setenv("PG_PASSWORD", "placeholder")
-    monkeypatch.setattr(cli, "configure_logging", lambda settings: None)  # keep pytest's log capture handler
+    monkeypatch.setattr(cli, "configure_logging", lambda settings: None)  # сохранить обработчик захвата логов pytest
 
     async def crawl(settings: CrawlerSettings, seed: str) -> CrawlReport:
         raise error

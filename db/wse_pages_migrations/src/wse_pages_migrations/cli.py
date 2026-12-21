@@ -1,7 +1,7 @@
 """``python -m wse_pages_migrations up | status | verify``.
 
-Exit codes: 0 — ok; 1 — migrations invalid, a migration failed, the database is unreachable or does not match
-the code; 2 — configuration error.
+Коды выхода: 0 — успех; 1 — миграции некорректны, миграция упала, БД недоступна или не соответствует
+коду; 2 — ошибка конфигурации.
 """
 
 from __future__ import annotations
@@ -55,7 +55,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     except psycopg.OperationalError:
         _log.exception("cannot reach PostgreSQL")
         return 1
-    except psycopg.Error as exc:  # e.g. no rights to create the table, a broken migration's SQL: one line, exit 1
+    except psycopg.Error as exc:  # напр. нет прав на создание таблицы, сломанный SQL миграции: одна строка, exit 1
         _log.error("database error: %s: %s", type(exc).__name__, str(exc).strip())
         return 1
     print(_format(statuses) if statuses else "ok: the database matches the code")

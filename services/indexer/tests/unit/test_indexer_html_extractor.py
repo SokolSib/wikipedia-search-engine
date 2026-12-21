@@ -1,4 +1,4 @@
-"""Steps 2-3 of the assignment: title from ``h1#firstHeading``; body without tags, script, style, in one line."""
+"""Шаги 2-3 задания: title из ``h1#firstHeading``; body без тегов, script, style, в одну строку."""
 
 from __future__ import annotations
 
@@ -36,7 +36,7 @@ def test_title_of_the_2026_markup_and_of_an_italic_title() -> None:
 
 
 def test_title_text_nodes_are_glued_like_the_crawler_does() -> None:
-    # A separator between nodes gave "X -Men" and a false title mismatch with pages.title ("X-Men").
+    # Разделитель между узлами давал "X -Men" и ложное расхождение title с pages.title ("X-Men").
     x_men = '<h1 id="firstHeading"><i>X</i>-Men</h1>'
     spaced = '<h1 id="firstHeading">\n  <span>Apache</span>\n <span>Lucene</span>\n</h1>'
 
@@ -78,7 +78,7 @@ def test_cells_and_items_are_not_glued_and_inline_links_keep_punctuation() -> No
 def test_only_the_article_container_is_taken() -> None:
     body = extract(page("<p>Article.</p>"), RULES).body
 
-    assert body == "Article."  # no "Main menu", no footer, no <head>
+    assert body == "Article."  # без "Main menu", без footer, без <head>
 
 
 def test_missing_container_gives_none_and_empty_container_empty_string() -> None:
@@ -141,7 +141,7 @@ def test_max_chars_cuts_on_a_word_boundary(limit: int, expected: str) -> None:
         ("Elastic .", "Elastic."),
         ("( x ) , y ; z !", "(x), y; z!"),
         ("[ 1 ]", "[1]"),
-        ("the legacy .NET Framework", "the legacy .NET Framework"),  # a mark starting a word keeps its space
+        ("the legacy .NET Framework", "the legacy .NET Framework"),  # у знака в начале слова пробел остаётся
         ("files .java and .", "files .java and."),
     ],
 )

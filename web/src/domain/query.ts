@@ -1,4 +1,4 @@
-// What the user typed -> what is sent: spaces collapsed, length capped like search-api (query.max_len).
+// Набранное пользователем -> отправляемое: пробелы схлопнуты, длина ограничена как в search-api (query.max_len).
 export function normalizeQuery(text: string, maxLength: number): string {
   return text.replace(/\s+/gu, ' ').trim().slice(0, maxLength).trim();
 }

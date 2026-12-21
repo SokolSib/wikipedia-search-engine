@@ -1,4 +1,4 @@
-# Context of web/Dockerfile (BuildKit reads <Dockerfile>.dockerignore instead of the root .dockerignore).
+# Контекст web/Dockerfile (BuildKit читает <Dockerfile>.dockerignore вместо корневого .dockerignore).
 *
 !config/web.yaml
 !web

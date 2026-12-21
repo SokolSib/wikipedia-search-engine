@@ -1,7 +1,7 @@
-# Common configuration of every service (RULES §7.1). Resolution, the last one wins:
+# Общая конфигурация всех сервисов (RULES §7.1). Порядок разрешения, побеждает последний:
 #   config/common.yaml -> config/<service>.yaml -> env <SERVICE>__<SECTION>__<KEY>
-# A service takes only the sections its schema declares. Secrets are never written here: ${VAR} comes from env.
-# Parameter registry: docs/tuning.md.
+# Сервис берёт только секции, объявленные в его схеме. Секреты здесь не пишутся: ${VAR} приходит из env.
+# Реестр параметров: docs/tuning.md.
 
 postgres:
   host: localhost
@@ -24,4 +24,4 @@ logging:
   format: json   # json | text
 
 embedding:
-  address: localhost:50051     # embedding-service gRPC (host:port); docker compose: embedding-service:50051
+  address: localhost:50051     # gRPC embedding-service (host:port); в docker compose: embedding-service:50051

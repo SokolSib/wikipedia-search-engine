@@ -1,1 +1,1 @@
-"""Composition root, server and entry point (architecture.md §4 host)."""
+"""Composition root, сервер и точка входа (architecture.md §4 host)."""

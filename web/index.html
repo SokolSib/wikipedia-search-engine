@@ -11,7 +11,7 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>WikiSearch</title>
     <script>
-      // Theme before the first paint: no flash of the wrong colours (the same key as src/hooks/useTheme.ts).
+      // Тема до первой отрисовки: без мелькания неправильных цветов (тот же ключ, что в src/hooks/useTheme.ts).
       try {
         const saved = localStorage.getItem('wse-theme');
         if (saved === 'light' || saved === 'dark') document.documentElement.dataset.theme = saved;

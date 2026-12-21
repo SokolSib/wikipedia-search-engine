@@ -1,4 +1,4 @@
-"""Domain -> DTO for ``/semantic`` and ``/hybrid`` (architecture.md §4, api)."""
+"""Domain -> DTO для ``/semantic`` и ``/hybrid`` (architecture.md §4, api)."""
 
 from __future__ import annotations
 

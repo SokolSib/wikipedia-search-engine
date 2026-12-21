@@ -1,5 +1,5 @@
-// e2e in a real browser against the production build (vite preview); search-api is faked with page.route,
-// so the run needs neither Elasticsearch nor the model. The live stack is checked by hand (go-6 QA).
+// e2e в настоящем браузере против production-сборки (vite preview); search-api подменён через page.route,
+// поэтому прогону не нужны ни Elasticsearch, ни модель. Живой стек проверяется вручную (go-6 QA).
 import { defineConfig, devices } from '@playwright/test';
 
 export default defineConfig({
@@ -7,7 +7,7 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
-  failOnFlakyTests: !!process.env.CI, // a retry only reports the flake: a test that passed on the retry fails the run
+  failOnFlakyTests: !!process.env.CI, // повтор лишь фиксирует flaky: тест, прошедший на повторе, валит прогон
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
   use: {
     baseURL: 'http://127.0.0.1:4173',

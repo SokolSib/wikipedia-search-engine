@@ -1,4 +1,4 @@
-// Contracts of search-api as the UI reads them (services/search_api/README.md).
+// Контракты search-api в том виде, в каком их читает UI (services/search_api/README.md).
 export interface HitDto {
   title: string;
   url: string;

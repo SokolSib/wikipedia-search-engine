@@ -1,4 +1,4 @@
-// Search-box suggestions (D-go6-15 A): asked after a pause in typing, from suggest.min_chars characters on.
+// Подсказки поля поиска (D-go6-15 A): запрашиваются после паузы в наборе, начиная с suggest.min_chars символов.
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { suggest } from '../api/searchApi';
 import { config } from '../config';
@@ -8,8 +8,8 @@ import { useDebounced } from './useDebounced';
 export function useSuggest(text: string, active: boolean) {
   const settings = config.suggest;
   const normalized = normalizeQuery(text, config.search.max_query_len);
-  // A space after the last word tells search-api the word is finished: only then may it be "corrected" into a
-  // shorter one (a prefix being typed is not a misspelling).
+  // Пробел после последнего слова сообщает search-api, что слово закончено: только тогда его можно «исправить» на
+  // более короткое (набираемый префикс — не опечатка).
   const finished = normalized.length > 0 && /\s$/u.test(text);
   const sent = useDebounced(finished ? `${normalized} ` : normalized, settings.debounce_ms);
   const q = sent.trimEnd();
@@ -18,10 +18,10 @@ export function useSuggest(text: string, active: boolean) {
     queryKey: ['suggest', sent, settings.size] as const,
     queryFn: ({ signal }) => suggest(sent, settings.size, { signal, timeoutMs: config.http.timeout_ms }),
     enabled,
-    retry: false, // the next keystroke asks again anyway
+    retry: false, // следующее нажатие клавиши всё равно запросит заново
     placeholderData: keepPreviousData,
     staleTime: 5 * 60_000,
   });
-  // `fresh`: the answer is for `q`, not the previous answer kept on screen while the new one loads.
+  // `fresh`: ответ относится к `q`, а не предыдущий ответ, оставленный на экране, пока грузится новый.
   return { q, data: enabled ? query.data : undefined, fresh: enabled && !query.isPlaceholderData };
 }

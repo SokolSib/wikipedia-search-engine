@@ -1,8 +1,8 @@
-"""Base class of a migration (analogue of FluentMigrator ``[Migration(N)]`` + ``Execute.EmbeddedScript``).
+"""Базовый класс миграции (аналог FluentMigrator ``[Migration(N)]`` + ``Execute.EmbeddedScript``).
 
-A migration is a module ``versions/Mg<yyyyMMddHHmmss>_<Action>_<Object>.py`` with one class of the same
-name. By default ``up()`` runs ``versions/scripts/<ClassName>.sql``; a data migration may override ``up()``.
-There is no ``down()``: a mistake is fixed by a new migration forward.
+Миграция — модуль ``versions/Mg<yyyyMMddHHmmss>_<Action>_<Object>.py`` с одним одноимённым классом.
+По умолчанию ``up()`` выполняет ``versions/scripts/<ClassName>.sql``; миграция данных может переопределить ``up()``.
+``down()`` нет: ошибка исправляется новой миграцией вперёд.
 """
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ class MigrationError(Exception):
 
 
 class Migration:
-    #: One line: what and why. Stored in ``version_info.description``.
+    #: Одна строка: что и зачем. Хранится в ``version_info.description``.
     description: ClassVar[str] = ""
 
     @classmethod
@@ -43,15 +43,15 @@ class Migration:
         return cls.__module__.rpartition(".")[0]
 
     def script(self) -> str | None:
-        """Text of ``scripts/<ClassName>.sql`` next to the module, or ``None``."""
+        """Текст ``scripts/<ClassName>.sql`` рядом с модулем или ``None``."""
         node = resources.files(self.package()).joinpath(SCRIPTS_FOLDER, f"{self.name()}.sql")
         return node.read_text(encoding="utf-8") if node.is_file() else None
 
     def checksum(self) -> str:
-        """sha256 of what the migration executes, line endings normalised (decision D15).
+        """sha256 того, что выполняет миграция, с нормализованными окончаниями строк (решение D15).
 
-        The SQL script, plus the class source when ``up()`` is overridden (a data migration may use the script
-        and code together); a code-only migration hashes the class source.
+        SQL-скрипт плюс исходник класса, если ``up()`` переопределён (миграция данных может использовать скрипт
+        и код вместе); миграция только из кода хеширует исходник класса.
         """
         script = self.script()
         parts = [] if script is None else [script]
@@ -64,5 +64,5 @@ class Migration:
         script = self.script()
         if script is None:
             raise MigrationError(f"{self.name()}: scripts/{self.name()}.sql not found and up() is not overridden")
-        # Trusted package data; several statements are allowed because no parameters are passed.
+        # Доверенные данные пакета; несколько statement допустимы, потому что параметры не передаются.
         await conn.execute(script)

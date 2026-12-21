@@ -1,8 +1,8 @@
-"""Hybrid search (lesson 6, bonus D-go5-6 B): BM25 and kNN in parallel, fused by reciprocal rank fusion.
+"""Гибридный поиск (урок 6, бонус D-go5-6 B): BM25 и kNN параллельно, слияние через reciprocal rank fusion.
 
-Both branches take their top ``hybrid.window`` hits: BM25 with the defaults of ``/search`` (``bm25.*``), kNN with the
-defaults of ``/semantic`` (``knn.*``). The query vector is computed while BM25 runs, so the embedding time hides behind
-it. A failure of either branch fails the request (503/504/502): a client asking for hybrid does not silently get BM25.
+Обе ветки берут свои топ-``hybrid.window`` хитов: BM25 с умолчаниями ``/search`` (``bm25.*``), kNN с умолчаниями
+``/semantic`` (``knn.*``). Вектор запроса считается, пока выполняется BM25, поэтому время embedding прячется за ним.
+Сбой любой ветки валит запрос (503/504/502): клиент, просивший hybrid, не получит молча BM25.
 """
 
 from __future__ import annotations
@@ -83,22 +83,22 @@ class WikiHybridService:
         async def semantic() -> SearchPage:
             vector = await self._embedder.embed(query.text)
             page = await self._index.search(build_knn_body(vector, k=window, params=query.knn, timeout_ms=timeout_ms))
-            return dataclasses.replace(page, hits=ranked_hits(page.hits))  # the RRF ranks of /semantic's order
+            return dataclasses.replace(page, hits=ranked_hits(page.hits))  # ранги RRF в порядке /semantic
 
-        # A branch of weight 0 is off: it is not run at all, so its failure (embedding-service down) cannot fail the
-        # request and its cost is not paid (validation keeps at least one branch on).
+        # Ветка с весом 0 выключена: она вообще не запускается, так что её сбой (embedding-service лежит) не может
+        # уронить запрос и её стоимость не платится (валидация оставляет включённой хотя бы одну ветку).
         branches: dict[str, tuple[float, Callable[[], Coroutine[Any, Any, SearchPage]]]] = {
             "bm25": (query.hybrid.bm25_weight, lambda: self._index.search(lexical_body)),
             "knn": (query.hybrid.knn_weight, semantic),
         }
         try:
-            async with asyncio.TaskGroup() as group:  # the first failure cancels the other branch
+            async with asyncio.TaskGroup() as group:  # первый сбой отменяет другую ветку
                 tasks = {
                     name: (weight, group.create_task(run())) for name, (weight, run) in branches.items() if weight > 0
                 }
         except ExceptionGroup as failed:
-            # api maps one domain error to one status; the group would become a 500. The first failure is the cause
-            # (the other branch was cancelled), its own traceback is kept on the exception.
+            # api отображает одну доменную ошибку в один статус; группа превратилась бы в 500. Первый сбой и есть
+            # причина (другую ветку отменили), его собственный traceback сохраняется на исключении.
             raise failed.exceptions[0] from None
         pages = {name: task.result() for name, (_, task) in tasks.items()}
         hits = fuse(
@@ -140,8 +140,8 @@ class WikiHybridService:
             knn=with_overrides(defaults.knn, knn) if knn else defaults.knn,
             hybrid=fusion,
         )
-        # Values are type-checked for both branches, but the bounds of a branch only when it runs: a branch of weight 0
-        # is not run, so knn_weight=0&num_candidates=20 is not a 422 about a kNN search that never happens.
+        # Типы значений проверяются для обеих веток, а границы ветки — только когда она запускается: ветка с весом 0
+        # не запускается, так что knn_weight=0&num_candidates=20 не даёт 422 про kNN-поиск, которого не будет.
         if fusion.knn_weight > 0:
             check_candidates(query.knn, fusion.window, bound="window")
         return query

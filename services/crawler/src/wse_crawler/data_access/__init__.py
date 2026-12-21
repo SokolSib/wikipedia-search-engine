@@ -1,1 +1,1 @@
-"""Storage of pages (PostgreSQL)."""
+"""Хранение страниц (PostgreSQL)."""

@@ -1,4 +1,4 @@
-"""Business service: validation -> normalization -> query -> index (fake), limits from configuration."""
+"""Бизнес-сервис: валидация -> нормализация -> запрос -> индекс (fake), лимиты из конфигурации."""
 
 from __future__ import annotations
 
@@ -14,8 +14,8 @@ async def test_search_returns_hits_and_the_page() -> None:
     index = FakeSearchIndex(page=SearchPage(hits=(hit("Elasticsearch", 16.3), hit("Kibana", 3.7)), total=17, took_ms=3))
     result = await service(index).search("  elasticsearch ", offset=0, size=None)
     assert [h.title for h in result.hits] == ["Elasticsearch", "Kibana"]
-    assert (result.total, result.offset, result.size) == (17, 0, 10)  # default size from limits
-    assert index.bodies[0]["query"]["multi_match"]["query"] == "elasticsearch"  # normalized
+    assert (result.total, result.offset, result.size) == (17, 0, 10)  # size по умолчанию из лимитов
+    assert index.bodies[0]["query"]["multi_match"]["query"] == "elasticsearch"  # нормализован
 
 
 async def test_size_and_from_reach_elasticsearch() -> None:
@@ -46,7 +46,7 @@ async def test_invalid_requests_are_rejected_before_elasticsearch(
 
 async def test_deep_paging_beyond_the_window_is_a_business_error() -> None:
     svc = service(limits=SearchLimits(max_window=10_000))
-    await svc.search("q", offset=9_990, size=10)  # exactly at the window: allowed
+    await svc.search("q", offset=9_990, size=10)  # ровно на границе окна: разрешено
     with pytest.raises(ResultWindowExceededError, match="10001"):
         await svc.search("q", offset=9_991, size=10)
 

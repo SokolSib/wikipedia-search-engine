@@ -1,4 +1,4 @@
-"""Pages: what the fetcher returns and what is stored in ``pages``."""
+"""Страницы: что возвращает fetcher и что хранится в ``pages``."""
 
 from __future__ import annotations
 
@@ -7,10 +7,11 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True, slots=True)
 class FetchedPage:
-    """A successful (2xx, HTML) response.
+    """Успешный ответ (2xx, HTML).
 
-    ``final_url`` differs from ``requested_url`` after an HTTP redirect (e.g. lower-case title -> 301). A wiki redirect
-    is not an HTTP redirect: Wikipedia answers 200 at the alias URL, the target is only in ``<link rel="canonical">``.
+    ``final_url`` отличается от ``requested_url`` после HTTP-редиректа (напр. заголовок в нижнем регистре -> 301).
+    Вики-редирект — не HTTP-редирект: Википедия отвечает 200 по URL алиаса, цель есть только
+    в ``<link rel="canonical">``.
     """
 
     requested_url: str
@@ -21,7 +22,7 @@ class FetchedPage:
 
 @dataclass(frozen=True, slots=True)
 class Page:
-    """A row of ``pages``: ``url`` is the canonical article URL."""
+    """Строка ``pages``: ``url`` — канонический URL статьи."""
 
     url: str
     title: str | None
@@ -31,8 +32,8 @@ class Page:
 
 @dataclass(frozen=True, slots=True)
 class CrawlLimits:
-    """BFS limits of the assignment: seed has depth 0; pages of depth ``max_depth`` are stored, their links are not
-    followed. ``max_pages`` bounds the number of rows in ``pages`` (a resumed crawl continues up to the same total)."""
+    """Лимиты BFS из задания: у seed глубина 0; страницы глубины ``max_depth`` сохраняются, их ссылки не обходятся.
+    ``max_pages`` ограничивает число строк в ``pages`` (возобновлённый обход продолжается до того же общего числа)."""
 
     max_depth: int
     max_pages: int

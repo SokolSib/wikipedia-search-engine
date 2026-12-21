@@ -1,4 +1,4 @@
-"""PostgreSQL access: explicit SQL from package files, async pool, transactions owned by the business layer."""
+"""Доступ к PostgreSQL: явный SQL из файлов пакета, async-пул, транзакциями владеет бизнес-слой."""
 
 from wse_common.db.abstractions import UnitOfWork
 from wse_common.db.conninfo import make_conninfo

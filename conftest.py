@@ -1,11 +1,11 @@
-"""Shared pytest setup for the whole workspace.
+"""Общая настройка pytest для всего workspace.
 
-- The level marker (unit / integration / e2e) comes from the folder: ``*/tests/unit/...`` -> ``unit``.
-  Repository-level contract tests in ``tests/`` are ``unit`` (no infrastructure). A test outside these folders
-  is a collection error, so ``pytest -m unit`` and ``pytest -m integration`` never silently skip anything.
-- On Windows async tests run on ``SelectorEventLoop``: psycopg does not support ``ProactorEventLoop``.
-- Integration tests get a throwaway database ``wse_test_<hex>`` that is dropped afterwards (go-0 decision D7).
-  Connection: ``config/common.yaml`` + ``config/tests.yaml`` + env ``TESTS__POSTGRES__*``, password ``PG_PASSWORD``.
+- Маркер уровня (unit / integration / e2e) берётся из папки: ``*/tests/unit/...`` -> ``unit``.
+  Контрактные тесты уровня репозитория в ``tests/`` — ``unit`` (без инфраструктуры). Тест вне этих папок —
+  ошибка сбора, поэтому ``pytest -m unit`` и ``pytest -m integration`` никогда ничего молча не пропускают.
+- На Windows async-тесты идут на ``SelectorEventLoop``: psycopg не поддерживает ``ProactorEventLoop``.
+- Интеграционные тесты получают одноразовую базу ``wse_test_<hex>``, которая потом удаляется (решение go-0 D7).
+  Подключение: ``config/common.yaml`` + ``config/tests.yaml`` + env ``TESTS__POSTGRES__*``, пароль ``PG_PASSWORD``.
 """
 
 from __future__ import annotations
@@ -30,7 +30,7 @@ LEVELS = ("unit", "integration", "e2e")
 
 
 class HarnessSettings(SettingsModel):
-    """Settings schema of the test harness itself (``config/tests.yaml``)."""
+    """Схема настроек самой тестовой обвязки (``config/tests.yaml``)."""
 
     postgres: PostgresSettings
     elasticsearch: ElasticsearchSettings
@@ -50,7 +50,7 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
 def pytest_asyncio_loop_factories(
     config: pytest.Config, item: pytest.Item
 ) -> Mapping[str, Callable[[], asyncio.AbstractEventLoop]]:
-    # Must be a non-empty mapping (None is rejected by pytest-asyncio 1.5); one factory keeps test ids unchanged.
+    # Должен быть непустой mapping (None pytest-asyncio 1.5 отвергает); одна фабрика сохраняет test id неизменными.
     return {"default": loop_factory() or asyncio.new_event_loop}
 
 
@@ -66,7 +66,7 @@ def harness_settings() -> HarnessSettings:
 
 @pytest.fixture
 def pg_database(harness_settings: HarnessSettings) -> Iterator[PostgresSettings]:
-    """A fresh empty database for one test; yields settings pointing at it."""
+    """Свежая пустая база на один тест; отдаёт (yield) настройки, указывающие на неё."""
     admin = harness_settings.postgres
     name = f"wse_test_{uuid.uuid4().hex[:12]}"
     conninfo = make_conninfo(admin, application_name="wse-tests")
@@ -79,8 +79,8 @@ def pg_database(harness_settings: HarnessSettings) -> Iterator[PostgresSettings]
 
 
 def _drop_database(conninfo: str, name: str, attempts: int = 25) -> None:
-    """``WITH (FORCE)`` closes our own leftover sessions; a server process (autovacuum) that has just entered the
-    database cannot be terminated by a non-superuser — it leaves within a moment, so retry briefly."""
+    """``WITH (FORCE)`` закрывает наши собственные оставшиеся сессии; серверный процесс (autovacuum), который только
+    что вошёл в базу, не-суперпользователь завершить не может — он уходит через мгновение, поэтому коротко ретраим."""
     statement = sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(sql.Identifier(name))
     for attempt in range(attempts):
         try:

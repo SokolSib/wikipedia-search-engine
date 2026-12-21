@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
-# Migrations of the pages database: one-shot container, runs before the services (architecture.md §4a).
-# Build context: repository root (uv workspace). docker compose build migrations
+# Миграции БД страниц: one-shot контейнер, запускается до сервисов (architecture.md §4a).
+# Контекст сборки: корень репозитория (uv workspace). docker compose build migrations
 
 FROM ghcr.io/astral-sh/uv:0.14 AS uv
 
@@ -11,15 +11,15 @@ ENV UV_COMPILE_BYTECODE=1 \
     UV_PYTHON_DOWNLOADS=never
 WORKDIR /app
 
-# 1) third-party dependencies only — cached until uv.lock changes.
-#    --frozen: the image holds only part of the workspace, so the lock cannot be re-validated here;
-#    CI checks it separately with `uv lock --check`.
+# 1) только сторонние зависимости — кешируются, пока не изменится uv.lock.
+#    --frozen: в образе лишь часть workspace, поэтому lock здесь заново не проверить;
+#    CI проверяет его отдельно через `uv lock --check`.
 RUN --mount=type=cache,target=/root/.cache/uv \
     --mount=type=bind,source=uv.lock,target=uv.lock \
     --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
     uv sync --frozen --no-dev --no-install-workspace --package wse-pages-migrations
 
-# 2) workspace packages, installed as regular (non-editable) wheels.
+# 2) пакеты workspace, устанавливаются как обычные (не editable) wheel.
 COPY uv.lock pyproject.toml ./
 COPY libs ./libs
 COPY db/wse_pages_migrations ./db/wse_pages_migrations

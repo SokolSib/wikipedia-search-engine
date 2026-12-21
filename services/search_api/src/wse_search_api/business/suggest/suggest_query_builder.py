@@ -1,8 +1,8 @@
-"""The ``_search`` body of ``/suggest``: one round trip for both the articles and the spelling fix.
+"""Тело ``_search`` для ``/suggest``: одно обращение и за статьями, и за исправлением опечаток.
 
-Articles: ``match_bool_prefix`` on ``title`` with ``operator: and`` — every word of the query, the last one as a prefix
-(the user is still typing it). The fix: the term suggester in ``suggest_mode: missing`` changes only words absent from
-the index, so a correct query is never "corrected".
+Статьи: ``match_bool_prefix`` по ``title`` с ``operator: and`` — каждое слово запроса, последнее как префикс
+(пользователь его ещё набирает). Исправление: term suggester в ``suggest_mode: missing`` меняет только слова,
+которых нет в индексе, так что правильный запрос никогда не "исправляется".
 """
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ from typing import Any
 
 from wse_search_api.domain.suggestion import SuggestParams
 
-CORRECTION = "did_you_mean"  # name of the suggestion in the body and in the answer
+CORRECTION = "did_you_mean"  # имя подсказки в теле запроса и в ответе
 TITLE_FIELD = "title"
 
 

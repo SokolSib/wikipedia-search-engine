@@ -103,7 +103,7 @@ def test_checksum_of_overridden_up_tracks_class_source(pkg: MigrationPackage) ->
     pkg.write(f"{name}.py", DATA_MIGRATION.format(statement="SELECT 1"))
     original = discover(pkg.name)[0].checksum()
 
-    pkg.write(f"{name}.py", DATA_MIGRATION.format(statement="SELECT 2"))  # script unchanged, code changed
+    pkg.write(f"{name}.py", DATA_MIGRATION.format(statement="SELECT 2"))  # скрипт не изменён, код изменён
     module = sys.modules.pop(f"{pkg.name}.{name}")
     del module
     assert discover(pkg.name)[0].checksum() != original

@@ -1,65 +1,65 @@
-# search-api (services/search_api). Overrides config/common.yaml. Every key: docs/tuning.md, section Search API.
-# Env example: SEARCH_API__BM25__TITLE_BOOST=5, SEARCH_API__ELASTICSEARCH__URL=http://elasticsearch:9200,
+# search-api (services/search_api). Переопределяет config/common.yaml. Все ключи: docs/tuning.md, раздел Search API.
+# Пример env: SEARCH_API__BM25__TITLE_BOOST=5, SEARCH_API__ELASTICSEARCH__URL=http://elasticsearch:9200,
 #              SEARCH_API__EMBEDDING__ADDRESS=embedding-service:50051
-# All keys apply on restart (no cache, no live reload: D-go3-7 A).
+# Все ключи применяются при рестарте (без кэша и горячей перезагрузки: D-go3-7 A).
 
 server:
   host: 0.0.0.0
   port: 8000
-  graceful_shutdown_s: 10      # in-flight requests finish after SIGTERM
+  graceful_shutdown_s: 10      # начатые запросы завершаются после SIGTERM
 
 index:
-  alias: wiki_pages            # assignment; the indexer switches it between wiki_pages_v<N>
+  alias: wiki_pages            # задание; индексатор переключает его между wiki_pages_v<N>
 
-bm25:                          # the assignment query (D-go3-4 A) + minimum_should_match 75% chosen by the owner on the go 3 eval (D33)
+bm25:                          # запрос из задания (D-go3-4 A) + minimum_should_match 75%, выбранный владельцем по eval go 3 (D33)
   title_boost: 3               # title^3
   body_boost: 1                # body^1
   multi_match_type: best_fields   # best_fields | most_fields | cross_fields
-  tie_breaker: 0.0             # best_fields: share of the other fields' score (0 = only the best field)
+  tie_breaker: 0.0             # best_fields: доля score остальных полей (0 = только лучшее поле)
   operator: or                 # or | and
-  minimum_should_match: "75%"  # "" = off; "2", "75%". eval go 3: nDCG@10 0.799 -> 0.839, MRR 0.893 -> 0.940
-  fuzziness: ""                # "" = off; AUTO | 0 | 1 | 2 (lesson 4: expensive)
-  fuzziness_max_terms: 2       # fuzziness only for queries of at most this many terms
-  phrase_boost: 0              # 0 = off; > 0 adds match_phrase on title as a should clause
+  minimum_should_match: "75%"  # "" = выкл.; "2", "75%". eval go 3: nDCG@10 0.799 -> 0.839, MRR 0.893 -> 0.940
+  fuzziness: ""                # "" = выкл.; AUTO | 0 | 1 | 2 (урок 4: дорого)
+  fuzziness_max_terms: 2       # fuzziness только для запросов не длиннее стольких термов
+  phrase_boost: 0              # 0 = выкл.; > 0 добавляет match_phrase по title как should-условие
 
 paging:
-  default_size: 10             # size when the request has none
+  default_size: 10             # size, если в запросе его нет
   max_size: 50
-  max_window: 10000            # from + size limit = index.max_result_window -> 400 beyond it
+  max_window: 10000            # предел from + size = index.max_result_window -> сверх него 400
 
 query:
-  max_len: 256                 # characters after normalization -> 422 beyond it
-  max_terms: 32                # lesson 4: many terms -> seconds; counted like the standard analyzer (a-b = 2, CJK per character)
+  max_len: 256                 # символов после нормализации -> сверх этого 422
+  max_terms: 32                # урок 4: много термов -> секунды; считаются как в standard analyzer (a-b = 2, CJK — по символу)
 
 search:
-  timeout_ms: 500              # "timeout" of the _search body; timed_out -> 504
-  request_timeout_ms: 1000     # client HTTP timeout of a search; must exceed timeout_ms
-  connections_per_node: 10     # client pool to Elasticsearch; waiting for a connection counts into request_timeout_ms
+  timeout_ms: 500              # "timeout" в теле _search; timed_out -> 504
+  request_timeout_ms: 1000     # клиентский HTTP-таймаут поиска; должен быть больше timeout_ms
+  connections_per_node: 10     # пул клиента к Elasticsearch; ожидание соединения входит в request_timeout_ms
 
-embedding:                     # embedding-service over gRPC for /semantic and /hybrid; address: config/common.yaml
-  timeout_ms: 300              # deadline of the Embed call of one query (lesson 5: the whole search ~200-300 ms); -> 504
-  ready_timeout_ms: 300        # /ready waits this long for the channel; not READY -> /ready 503 (D-go5-5 B)
+embedding:                     # embedding-service по gRPC для /semantic и /hybrid; адрес: config/common.yaml
+  timeout_ms: 300              # дедлайн вызова Embed для одного запроса (урок 5: весь поиск ~200-300 мс); -> 504
+  ready_timeout_ms: 300        # столько /ready ждёт канал; не READY -> /ready 503 (D-go5-5 B)
   max_message_mb: 4
 
-knn:                           # GET /semantic (HW Vector Search); D-go5-3 A
-  default_k: 10                # k when the request has none (assignment example)
-  max_k: 50                    # k beyond it -> 422
-  num_candidates_factor: 10    # num_candidates = min(10000, max(min_num_candidates, k * factor)); k 10 -> 100 (assignment)
+knn:                           # GET /semantic (ДЗ Vector Search); D-go5-3 A
+  default_k: 10                # k, если в запросе его нет (пример из задания)
+  max_k: 50                    # k больше этого -> 422
+  num_candidates_factor: 10    # num_candidates = min(10000, max(min_num_candidates, k * factor)); k 10 -> 100 (задание)
   min_num_candidates: 100
-  similarity: null             # minimum raw cosine (-1..1); null = off, always top k (D-go5-7 A)
+  similarity: null             # минимальный сырой косинус (-1..1); null = выкл., всегда top k (D-go5-7 A)
 
-hybrid:                        # GET /hybrid: BM25 + kNN fused by RRF in search-api (D-go5-6 B; ES RRF needs a paid license)
-  rank_constant: 60            # RRF: score = sum(weight / (rank_constant + rank)); 60 = lesson 6 / Elasticsearch default
-  window: 50                   # top N of each branch; >= knn.max_k
-  bm25_weight: 1.0             # weighted RRF; 0 turns a branch off
+hybrid:                        # GET /hybrid: BM25 + kNN, слитые RRF в search-api (D-go5-6 B; RRF в ES требует платной лицензии)
+  rank_constant: 60            # RRF: score = sum(weight / (rank_constant + rank)); 60 = урок 6 / умолчание Elasticsearch
+  window: 50                   # top N каждой ветки; >= knn.max_k
+  bm25_weight: 1.0             # взвешенный RRF; 0 выключает ветку
   knn_weight: 1.0
 
-suggest:                       # GET /suggest: search-box suggestions of the web UI (go 6, D-go6-15 A); no embedding-service
-  default_size: 5              # articles when the request has no size
-  max_size: 10                 # size beyond it -> 422
-  min_chars: 2                 # shorter q -> empty answer without Elasticsearch
-  correction_field: body       # title | body: where "did you mean" takes its words from (body = richer vocabulary)
-  max_edits: 2                 # 1 | 2: letters a fix may change (Elasticsearch term suggester)
+suggest:                       # GET /suggest: подсказки строки поиска web UI (go 6, D-go6-15 A); без embedding-service
+  default_size: 5              # статей, если в запросе нет size
+  max_size: 10                 # size больше этого -> 422
+  min_chars: 2                 # более короткий q -> пустой ответ без Elasticsearch
+  correction_field: body       # title | body: откуда «did you mean» берёт слова (body = словарь богаче)
+  max_edits: 2                 # 1 | 2: сколько букв может поменять исправление (term suggester Elasticsearch)
 
 debug:
-  allow_param_overrides: false # true: BM25 / kNN / RRF parameters and explain=true accepted in the request (eval, debugging only)
+  allow_param_overrides: false # true: параметры BM25 / kNN / RRF и explain=true принимаются в запросе (только для eval и отладки)
