@@ -1,0 +1,83 @@
+# search-api
+
+Полнотекстовый поиск BM25 по индексу `wiki_pages` (ДЗ «BM25 Search API»): `GET /search` → `multi_match` по
+`title^3`, `body^1` → `{"hits":[{title,url,score}], "total", "from", "size"}`. Долгоживущий HTTP-сервис (FastAPI + uvicorn).
+
+## Запуск
+
+```powershell
+. "$env:USERPROFILE\wse-infra\local-credentials.ps1"   # не обязателен: search-api не ходит в PostgreSQL
+uv run python -m wse_search_api                         # http://localhost:8000, OpenAPI — /docs
+uv run python -m wse_settings show --service search-api # итоговая конфигурация и источник каждого значения
+docker compose up -d search-api                         # в контейнере (ждёт healthy Elasticsearch)
+```
+
+Индекс строит indexer (`uv run python -m wse_indexer`). Пока алиаса `wiki_pages` нет, сервис работает, но `/ready` = 503,
+`/search` = 503 `index_unavailable`.
+
+## API
+
+| Метод | Параметры | Ответ |
+|---|---|---|
+| `GET /search` | `q` (обязателен; после нормализации 1..256 символов, ≤ 32 слов), `from` ≥ 0 (0), `size` 1..50 (10) | 200 `{"hits":[{"title","url","score"}],"total":17,"from":0,"size":10}` |
+| `GET /health` | — | 200 `{"status":"ok"}` — процесс жив |
+| `GET /ready` | — | 200 `{"status":"ready","checks":{...}}` / 503 `not_ready` с причиной: ES недоступен, нет алиаса, чужая версия схемы |
+
+```text
+GET /search?q=elasticsearch&from=0&size=3
+{"hits":[{"title":"Elasticsearch","url":"https://en.wikipedia.org/wiki/Elasticsearch","score":16.33}, ...],
+ "total":17,"from":0,"size":3}
+```
+
+- `score` — сырой BM25-скор Elasticsearch: сравним только внутри одного ответа, не нормирован в 0..1.
+- Сортировка: `_score` по убыванию, при равенстве — `id` по возрастанию (страницы не «плавают»).
+- Пагинация `from`/`size`: `from + size` ≤ 10000 (`index.max_result_window`), иначе 400.
+
+### Ошибки
+
+Единый формат `{"error":{"code","message","details"?}}`:
+
+| HTTP | `code` | Когда |
+|---|---|---|
+| 422 | `validation_error` | нет `q`, пустой после нормализации, длиннее лимита, не число в `from`/`size`, `size` вне 1..50, debug-параметры при выключенном debug |
+| 400 | `result_window_exceeded` | `from + size` > 10000 |
+| 503 | `index_unavailable` / `search_unavailable` | нет алиаса `wiki_pages` / Elasticsearch недоступен |
+| 504 | `search_timeout` | поиск не уложился в `search.timeout_ms` (частичную выдачу не отдаём) |
+| 502 | `search_backend_error` | Elasticsearch ответил ошибкой |
+
+### Debug-режим (только для подбора и отладки)
+
+`SEARCH_API__DEBUG__ALLOW_PARAM_OVERRIDES=true` разрешает переопределить в запросе параметры BM25 (`title_boost`,
+`body_boost`, `type`, `tie_breaker`, `operator`, `minimum_should_match`, `fuzziness`, `fuzziness_max_terms`,
+`phrase_boost`) и `explain=true` (объяснение скоринга в каждом hit). По умолчанию выключено: такие параметры → 422.
+
+## Запрос к Elasticsearch
+
+Значения по умолчанию — запрос ДЗ (D-go3-4 A) плюс `minimum_should_match: 75%`, выбранный владельцем по eval (D33);
+остальные ключи добавляются, только если отличаются от умолчаний ES:
+
+```json
+{"query":{"multi_match":{"query":"distributed systems","fields":["title^3","body^1"],"type":"best_fields","minimum_should_match":"75%"}},
+ "from":0,"size":10,"timeout":"500ms","sort":[{"_score":{"order":"desc"}},{"id":{"order":"asc"}}],
+ "track_scores":true,"_source":["title","url"]}
+```
+
+## Конфигурация
+
+`config/common.yaml` (`elasticsearch`, `logging`) + `config/search-api.yaml`; env `SEARCH_API__<SECTION>__<KEY>`.
+Все ключи — в [`docs/tuning.md`](../../docs/tuning.md), раздел Search API. Применяются при перезапуске (кеша и
+живого обновления нет — D-go3-7 A).
+
+## Слои
+
+`api` (FastAPI-роутеры, DTO, единый обработчик ошибок) → `business` (валидация → нормализация → query builder) →
+`integration` (`EsSearchIndex` на `AsyncElasticsearch`) → `domain`; сборка — `host/container.py`, запуск — `host/cli.py`.
+Правила слоёв проверяет `lint-imports`.
+
+## Тесты
+
+- `tests/unit` — нормализация, query builder, сервис с фейком индекса, HTTP-контракт через `TestClient`, настройки.
+- `tests/integration` — реальный Elasticsearch, временный индекс по схеме `wse_contracts.index_schema`: title весомее
+  body (пример ДЗ), пагинация, нет алиаса → 503, таймаут.
+
+Качество выдачи — [`eval/`](../../eval/README.md).

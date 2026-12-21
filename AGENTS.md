@@ -19,7 +19,9 @@ import-linter · Docker / docker-compose · GitHub Actions. Версии — `uv
 | `db/wse_pages_migrations` | миграции БД страниц: `up / status / verify`, отдельное приложение | go 0 |
 | `services/crawler` (`wse_crawler`) | обход Википедии в `pages`: BFS, лимиты, дедуп по canonical, возобновление; без слоя `api` (one-shot CLI) | go 1 |
 | `services/indexer` (`wse_indexer`) | `pages` → title и body → `wiki_pages_v<N>` через `_bulk` → атомарное переключение алиаса `wiki_pages`; one-shot CLI | go 2 |
-| `services/<name>` (`wse_<name>`) | приложения: search_api, embedding_service | go 3–5 |
+| `services/search_api` (`wse_search_api`) | `GET /search` (BM25 `multi_match`), `/health`, `/ready`; FastAPI + uvicorn, слой `api`, без PostgreSQL | go 3 |
+| `eval` (`wse_eval`) | золотой набор `queries.yaml` и метрики nDCG/MRR/Recall/P@K + латентность через HTTP search-api | go 3 |
+| `services/<name>` (`wse_<name>`) | приложения: embedding_service | go 4–5 |
 | `web/` | React UI | go 6 |
 | `config/` | YAML всех сервисов (одна среда) | go 0 |
 | `docs/tuning.md` · `docs/decisions.md` | реестр параметров · ADR | go 0 |
@@ -52,6 +54,8 @@ uv run python -m wse_settings show --service migrations
 uv run python -m wse_pages_migrations up | status | verify
 uv run python -m wse_crawler [--seed URL]
 uv run python -m wse_indexer
+uv run python -m wse_search_api            # :8000; SEARCH_API__DEBUG__ALLOW_PARAM_OVERRIDES=true — параметры BM25 в запросе
+uv run python -m wse_eval run --repeat 5    # метрики против запущенного search-api
 ```
 
 ## Соглашения

@@ -98,29 +98,38 @@ Env: `INDEXER__<SECTION>__<KEY>`. Значения go 2 утверждены в�
 
 ## Search API (`config/search-api.yaml`) — go 3, go 5
 
-| Ключ | По умолчанию | Когда | Зачем | Статус |
-|---|---|---|---|---|
-| `bm25.title_boost` / `body_boost` | 3 / 1 | run | `title^3`, `body^1` (ДЗ) | 📋 |
-| `bm25.multi_match_type` | `best_fields` | run | логика объединения полей | 📋 |
-| `bm25.tie_breaker` | 0.3 | run | вклад второстепенных полей | 📋 |
-| `bm25.operator` / `minimum_should_match` | `or` / `75%` | run | точность против полноты | 📋 |
-| `bm25.fuzziness` | `AUTO` | run | опечатки | 📋 |
-| `bm25.phrase_boost` | 2 | run | точная фраза в title выше | 📋 |
-| `paging.default_size` / `max_size` | 10 / 50 | run | пагинация (ДЗ) | 📋 |
-| `paging.max_from_plus_size` | 10000 | run | предел `max_result_window` → 400 | 📋 |
-| `query.max_len` | 256 | run | валидация (урок 4) | 📋 |
-| `highlight.fragment_size` / `number_of_fragments` | 150 / 1 | run | сниппеты для UI | 📋 |
-| `elasticsearch.search_timeout_ms` | 500 | run | SLA ~200 мс + запас | 📋 |
-| `cache.ttl_s` | 0 (выкл.) | run | кеш ответов (урок 4) | 📋 |
-| `debug.allow_param_overrides` | false | restart | параметры в запросе и `explain` — только отладка и eval | 📋 |
-| `knn.default_k` / `max_k` (go 5) | 10 / 50 | run | размер выдачи (ДЗ) | 📋 |
-| `knn.num_candidates` (go 5) | `max(100, k*10)` | run | качество ANN против скорости | 📋 |
-| `knn.min_score` (go 5) | 0 (выкл.) | run | отсечь нерелевантное | 📋 |
-| `embedding.query_timeout_ms` (go 5) | 300 | run | бюджет на вектор запроса | 📋 |
-| `hybrid.mode` (бонус) | `rrf` | run | `rrf` / `linear` | 📋 |
-| `hybrid.rrf_rank_constant` / `rrf_window` (бонус) | 60 / 50 | run | RRF (урок 6) | 📋 |
-| `hybrid.alpha` / `alpha_short` / `alpha_long` / `short_query_tokens` (бонус) | 0.5 / 0.8 / 0.3 / 2 | run | динамическая альфа (вводный урок) | 📋 |
+Env: `SEARCH_API__<SECTION>__<KEY>`. Все ключи go 3 применяются при **перезапуске** (кеша и живого обновления нет —
+D-go3-7 A); для подбора без перезапуска — debug-переопределения в запросе (`debug.allow_param_overrides`).
+Значения утверждены владельцем: запрос ДЗ (D-go3-4 A) + `minimum_should_match: 75%` по eval go 3 (D33).
 
+| Ключ | По умолчанию | Диапазон | Когда | На что влияет | Статус |
+|---|---|---|---|---|---|
+| `server.host` / `port` | `0.0.0.0` / 8000 | порт 1–65535 | restart | адрес HTTP | ✅ |
+| `server.graceful_shutdown_s` | 10 | 1–120 | restart | сколько ждать запросы в работе после SIGTERM | ✅ |
+| `index.alias` | `wiki_pages` | `[a-z0-9][a-z0-9_-]*` | restart | что искать (ДЗ); тесты и eval — свой алиас | ✅ |
+| `bm25.title_boost` / `body_boost` | 3 / 1 | (0; 20] | restart | `title^3`, `body^1` (ДЗ); eval: 1 / 2 / 5 — журнал | ✅ |
+| `bm25.multi_match_type` | `best_fields` | `best_fields` / `most_fields` / `cross_fields` | restart | объединение полей (ДЗ = умолчание ES) 🔬 `cross_fields` | ✅ |
+| `bm25.tie_breaker` | 0.0 | 0–1 | restart | вклад не лучшего поля при `best_fields` | ✅ |
+| `bm25.operator` | `or` | `or` / `and` | restart | `and` — все слова обязательны | ✅ |
+| `bm25.minimum_should_match` | `75%` | `""` / `N` / `N%` | restart | доля слов запроса, которые должны совпасть; `""` — выкл. (ДЗ) | ✅ |
+| `bm25.fuzziness` | `""` (выкл.) | `""` / `AUTO` / `0`–`2` | restart | опечатки 🔬 | ✅ |
+| `bm25.fuzziness_max_terms` | 2 | 1–32 | restart | fuzziness только для запросов до N слов (урок 4) | ✅ |
+| `bm25.phrase_boost` | 0 (выкл.) | 0–20 | restart | `match_phrase` по title как `should` | ✅ |
+| `paging.default_size` / `max_size` | 10 / 50 | 1–100 | restart | пагинация (ДЗ); вне — 422 | ✅ |
+| `paging.max_window` | 10000 | 1–10000 | restart | `from + size` ≤ `max_result_window`, иначе 400 | ✅ |
+| `query.max_len` / `max_terms` | 256 / 32 | 1–1024 / 1–128 | restart | валидация после нормализации (урок 4); вне — 422 | ✅ |
+| `search.timeout_ms` | 500 | 10–30000 | restart | `timeout` в теле `_search`; `timed_out` → 504 | ✅ |
+| `search.request_timeout_ms` | 1000 | 50–60000, > `timeout_ms` | restart | HTTP-таймаут клиента на поиск → 504 | ✅ |
+| `debug.allow_param_overrides` | false | bool | restart | параметры BM25 и `explain` в запросе — только отладка и eval | ✅ |
+| `knn.default_k` / `max_k` (go 5) | 10 / 50 | | run | размер выдачи (ДЗ) | 📋 |
+| `knn.num_candidates` (go 5) | `max(100, k*10)` | | run | качество ANN против скорости | 📋 |
+| `knn.min_score` (go 5) | 0 (выкл.) | | run | отсечь нерелевантное | 📋 |
+| `embedding.query_timeout_ms` (go 5) | 300 | | run | бюджет на вектор запроса | 📋 |
+| `hybrid.mode` (бонус) | `rrf` | | run | `rrf` / `linear` | 📋 |
+| `hybrid.rrf_rank_constant` / `rrf_window` (бонус) | 60 / 50 | | run | RRF (урок 6) | 📋 |
+| `hybrid.alpha` / `alpha_short` / `alpha_long` / `short_query_tokens` (бонус) | 0.5 / 0.8 / 0.3 / 2 | | run | динамическая альфа (вводный урок) | 📋 |
+
+Убраны из каталога prep: `cache.ttl_s` (кеша нет — D-go3-7 A), `highlight.*` (сниппеты — go 6, расширение контракта там).
 ## Embedding Service (`config/embedding-service.yaml`) — go 4
 
 | Ключ | По умолчанию | Когда | Зачем | Статус |
@@ -140,6 +149,24 @@ Env: `INDEXER__<SECTION>__<KEY>`. Значения go 2 утверждены в�
 
 ## Журнал подбора
 
-| Дата | Параметр | Было → стало | Метрики eval (nDCG@10 / MRR / Recall@10 / Precision@10) | Этап |
-|---|---|---|---|---|
-| — | — | — | eval появится в go 3 | — |
+Набор — [`eval/queries.yaml`](../eval/queries.yaml) (25 запросов, правила — [`eval/README.md`](../eval/README.md)), K = 10,
+каждый запрос 5 раз (задержка — клиент, локальный стек, Windows; P99 по 125 запросам шумит единичными выбросами).
+Индекс `wiki_pages_v2` (100 статей, `standard`, body «минимум ДЗ»); варианты индекса — отдельные алиасы
+`wiki_pages_eval_*`, рабочий алиас не трогался. На 25 запросах 0.04 nDCG ≈ 2–3 запроса.
+
+| Дата | Конфигурация (отличие от baseline) | nDCG@10 | MRR@10 | Recall@10 | P@10 | P50 / P99 мс | Итог |
+|---|---|---|---|---|---|---|---|
+| 2026-12-21 | **baseline** = запрос ДЗ | 0.799 | 0.893 | 0.795 | 0.372 | 11.5 / 69.1 | повтор — те же метрики ✅ |
+| 2026-12-21 | `tie_breaker` 0.3 | 0.803 | 0.890 | 0.805 | 0.376 | 11.2 / 16.3 | ≈ baseline |
+| 2026-12-21 | `type` `most_fields` | 0.811 | 0.890 | 0.805 | 0.376 | 11.3 / 96.4 | ≈ |
+| 2026-12-21 | `type` `cross_fields` | 0.856 | 0.960 | 0.801 | 0.372 | 11.6 / 33.8 | лучший одиночный; другая модель полей (q07 хуже) |
+| 2026-12-21 | `operator` `and` | 0.793 | 0.920 | 0.697 | 0.312 | 9.6 / 12.8 | полнота падает (q10 → 0) |
+| 2026-12-21 | **`minimum_should_match` 75%** | **0.839** | **0.940** | 0.795 | 0.368 | 10.6 / 42.0 | **принято владельцем (D33)**: +q03, q06, q25; −q12, q18 |
+| 2026-12-21 | `fuzziness` AUTO (≤ 2 слов) | 0.815 | 0.933 | 0.810 | 0.380 | 11.5 / 25.0 | опечатка q09 0 → 1, но шум на q02, q04, q14 |
+| 2026-12-21 | `phrase_boost` 2 | 0.799 | 0.893 | 0.795 | 0.372 | 10.7 / 213.2 | без эффекта |
+| 2026-12-21 | `title_boost` 1 / 2 / 5 | 0.850 / 0.812 / 0.798 | 0.940 / 0.893 / 0.893 | — | — | ≈ 10 / 14 | 1 лучше, но ДЗ требует `title^3` — не меняем |
+| 2026-12-21 | каталог prep: tie 0.3 + msm 75% + fuzzy + phrase 2 | 0.855 | 0.980 | 0.811 | 0.376 | 12.3 / 39.3 | = msm 75% + fuzzy (0.855 / 0.980) |
+| 2026-12-21 | `cross_fields` + msm 75% | 0.850 | 0.960 | 0.795 | 0.368 | 9.9 / 16.1 | |
+| 2026-12-21 | индекс `english` (стемминг) | 0.782 | 0.920 | 0.779 | 0.364 | 9.4 / 12.3 | хуже: q02 0.75 → 0.57, q06 0.43 → 0.20, q11 1.00 → 0.85 |
+| 2026-12-21 | индекс: строгая очистка body + `exclude_sections` | 0.797 | 0.893 | 0.808 | 0.372 | 8.9 / 16.6 | ≈ baseline: решения go 2 (D24, D25) подтверждены |
+| 2026-12-21 | индекс `english` + строгая очистка | 0.785 | 0.920 | 0.798 | 0.364 | 9.1 / 13.5 | хуже |

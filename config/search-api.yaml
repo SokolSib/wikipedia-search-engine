@@ -1,0 +1,38 @@
+# search-api (services/search_api). Overrides config/common.yaml. Every key: docs/tuning.md, section Search API.
+# Env example: SEARCH_API__BM25__TITLE_BOOST=5, SEARCH_API__ELASTICSEARCH__URL=http://elasticsearch:9200
+# All keys apply on restart (no cache, no live reload: D-go3-7 A).
+
+server:
+  host: 0.0.0.0
+  port: 8000
+  graceful_shutdown_s: 10      # in-flight requests finish after SIGTERM
+
+index:
+  alias: wiki_pages            # assignment; the indexer switches it between wiki_pages_v<N>
+
+bm25:                          # the assignment query (D-go3-4 A) + minimum_should_match 75% chosen by the owner on the go 3 eval (D31)
+  title_boost: 3               # title^3
+  body_boost: 1                # body^1
+  multi_match_type: best_fields   # best_fields | most_fields | cross_fields
+  tie_breaker: 0.0             # best_fields: share of the other fields' score (0 = only the best field)
+  operator: or                 # or | and
+  minimum_should_match: "75%"  # "" = off; "2", "75%". eval go 3: nDCG@10 0.799 -> 0.839, MRR 0.893 -> 0.940
+  fuzziness: ""                # "" = off; AUTO | 0 | 1 | 2 (lesson 4: expensive)
+  fuzziness_max_terms: 2       # fuzziness only for queries of at most this many terms
+  phrase_boost: 0              # 0 = off; > 0 adds match_phrase on title as a should clause
+
+paging:
+  default_size: 10             # size when the request has none
+  max_size: 50
+  max_window: 10000            # from + size limit = index.max_result_window -> 400 beyond it
+
+query:
+  max_len: 256                 # characters after normalization -> 422 beyond it
+  max_terms: 32                # lesson 4: many terms -> seconds
+
+search:
+  timeout_ms: 500              # "timeout" of the _search body; timed_out -> 504
+  request_timeout_ms: 1000     # client HTTP timeout of a search; must exceed timeout_ms
+
+debug:
+  allow_param_overrides: false # true: BM25 parameters and explain=true accepted in /search (eval, debugging only)

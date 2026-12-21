@@ -1,0 +1,30 @@
+[project]
+name = "wse-search-api"
+version = "0.1.0"
+description = "search-api: BM25 full-text search over the Elasticsearch alias wiki_pages (course HW BM25 Search API)"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.14,<3.15"
+dependencies = [
+    "wse-settings",
+    "wse-common",
+    "wse-contracts",
+    "fastapi>=0.168,<0.169",
+    "uvicorn>=0.58,<0.59",
+    "elasticsearch[async]>=9.6.2,<10",
+]
+
+[project.scripts]
+wse-search-api = "wse_search_api.host.cli:main"
+
+[project.entry-points."wse.settings"]
+search-api = "wse_search_api.host.settings:SearchApiSettings"
+
+[tool.uv.sources]
+wse-settings = { workspace = true }
+wse-common = { workspace = true }
+wse-contracts = { workspace = true }
+
+[build-system]
+requires = ["uv_build>=0.14.0,<0.15"]
+build-backend = "uv_build"
