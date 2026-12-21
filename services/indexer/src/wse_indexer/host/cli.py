@@ -2,7 +2,8 @@
 
 Exit codes:
 0 — new index built and the alias switched (a failed cleanup of old versions is only a warning); JSON report on stdout.
-1 — the run failed (PostgreSQL or Elasticsearch unreachable, another run in progress, documents failed, nothing to
+1 — the run failed (PostgreSQL or Elasticsearch unreachable, embedding-service not ready in time, a vector not received
+    or of the wrong size, another run in progress, documents failed, nothing to
     index, alias name taken by an index, the switch rejected): the alias still points at the previous version and the
     new index is deleted. Exception: the ``_aliases`` request got no answer — its outcome is unknown, the new index is
     kept; check ``GET _alias/<alias>``.

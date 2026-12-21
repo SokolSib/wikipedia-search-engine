@@ -91,7 +91,13 @@ class EsSearchIndex:
                 "_op_type": "index",
                 "_index": name,
                 "_id": str(doc.id),
-                "_source": {"id": doc.id, "url": doc.url, "title": doc.title, "body": doc.body},
+                "_source": {
+                    "id": doc.id,
+                    "url": doc.url,
+                    "title": doc.title,
+                    "body": doc.body,
+                    "embedding": list(doc.embedding),
+                },
             }
             for doc in documents
         ]

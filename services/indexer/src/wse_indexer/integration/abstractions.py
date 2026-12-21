@@ -1,4 +1,6 @@
-"""Search index behind a protocol (``EsSearchIndex`` implements it on Elasticsearch)."""
+"""External systems behind protocols: the search index (``EsSearchIndex``) and the embedding service
+(``GrpcEmbeddingClient``). The indexer knows neither the model nor the library behind the vectors (course constraint 4).
+"""
 
 from __future__ import annotations
 
@@ -41,3 +43,15 @@ class SearchIndex(Protocol):
         ...
 
     async def delete_index(self, name: str) -> None: ...
+
+
+class EmbeddingClient(Protocol):
+    async def wait_ready(self, timeout_s: float) -> None:
+        """Wait until the service accepts calls (it listens only after loading the model); ``EmbeddingUnavailableError``
+        after ``timeout_s``."""
+        ...
+
+    async def embed(self, text: str) -> Sequence[float]:
+        """``embedding.EmbeddingService/Embed``. ``EmbeddingUnavailableError`` (unreachable, timeout) or
+        ``EmbeddingError`` (rejected, failed). No retries between services (architecture.md §4 integration)."""
+        ...

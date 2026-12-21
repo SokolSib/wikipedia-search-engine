@@ -61,6 +61,7 @@ jobs:
     env:
       PG_PASSWORD: ci-only-password   # throwaway service container, not a secret
       TESTS__POSTGRES__HOST: 127.0.0.1
+      HF_HUB_DISABLE_TELEMETRY: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
@@ -68,10 +69,24 @@ jobs:
           python-version: ${{ env.PYTHON_VERSION }}
           enable-cache: true
       - run: uv sync --all-packages
+      # The real model for the embedding-service integration tests (D-go4-9 A): ~90 MB, cached by its pinned revision.
+      - name: Model cache key (model.name + model.revision only)
+        id: model
+        run: echo "key=hf-$(grep -E '^  (name|revision):' config/embedding-service.yaml | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/huggingface
+          key: ${{ steps.model.outputs.key }}
+      - name: Model in the Hugging Face cache
+        run: uv run python -m wse_embedding_service download
       - name: Elasticsearch is reachable
         run: curl -fsS 'http://127.0.0.1:9200/_cluster/health?wait_for_status=yellow&timeout=30s'
       - run: uv run poe unit
+        env:
+          HF_HUB_OFFLINE: "1"
       - run: uv run poe integration
+        env:
+          HF_HUB_OFFLINE: "1"   # tests use the cached model, no network calls to Hugging Face
 
   docker:
     name: docker compose build

@@ -1,4 +1,5 @@
-# Whole stack in containers: infrastructure, one-shot migrations, crawler and indexer, search-api; services are added by their stages.
+# Whole stack in containers: infrastructure, one-shot migrations, crawler and indexer, embedding-service, search-api;
+# services are added by their stages.
 # Usage: cp .env.example .env (set PG_PASSWORD) && docker compose up -d
 # Configuration: config/*.yaml baked into images; differences (hosts) come from env <SERVICE>__<SECTION>__<KEY>.
 
@@ -69,13 +70,26 @@ services:
     environment:
       INDEXER__POSTGRES__HOST: postgres
       INDEXER__ELASTICSEARCH__URL: http://elasticsearch:9200
+      INDEXER__EMBEDDING__ADDRESS: embedding-service:50051
       PG_PASSWORD: ${PG_PASSWORD:?set PG_PASSWORD in .env}
     depends_on:
       crawler:
         condition: service_completed_successfully   # indexes what the crawler stored, not a half-filled table
       elasticsearch:
         condition: service_healthy
+      embedding-service:
+        condition: service_healthy                  # vectors over gRPC (HW Embedding Service)
     restart: "no"   # one-shot: builds wiki_pages_v<N> from pages and switches the alias; rerun: `docker compose run --rm --no-deps indexer`
+
+  embedding-service:
+    build:
+      context: .
+      dockerfile: services/embedding_service/Dockerfile
+    image: wse/embedding-service:local
+    ports: ["50051:50051"]
+    restart: unless-stopped          # long-lived; healthcheck grpc.health.v1 from the Dockerfile (SERVING after warmup)
+    stop_grace_period: 15s           # > server.graceful_shutdown_s (10), before SIGKILL
+
   search-api:
     build:
       context: .

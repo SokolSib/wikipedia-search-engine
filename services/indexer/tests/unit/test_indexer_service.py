@@ -7,13 +7,16 @@ from dataclasses import replace
 from typing import Any
 
 import pytest
-from fakes import FakeIndex, FakePages, FakeUow
+from fakes import FakeEmbedder, FakeIndex, FakePages, FakeUow, fake_vector
 from wse_contracts.index_schema import IndexOptions
+from wse_indexer.business.index.embedding_text import EmbeddingTextRules, TextSource
 from wse_indexer.business.index.html_extractor import ExtractionRules
 from wse_indexer.business.index.indexer_service import IndexerOptions, WikiIndexerService
 from wse_indexer.domain.errors import (
     AliasSwitchRejectedError,
     AliasTakenError,
+    EmbeddingError,
+    EmbeddingUnavailableError,
     IndexBuildError,
     IndexerBusyError,
     SearchIndexUnavailableError,
@@ -31,8 +34,12 @@ def options(**changes: Any) -> IndexerOptions:
     return replace(base, **changes)
 
 
-def service(pages: FakePages, index: FakeIndex, **changes: Any) -> WikiIndexerService:
-    return WikiIndexerService(pages=pages, uow=FakeUow(), index=index, options=options(**changes))
+def service(
+    pages: FakePages, index: FakeIndex, embedder: FakeEmbedder | None = None, **changes: Any
+) -> WikiIndexerService:
+    return WikiIndexerService(
+        pages=pages, uow=FakeUow(), index=index, embedder=embedder or FakeEmbedder(), options=options(**changes)
+    )
 
 
 def corpus(n: int = 5) -> FakePages:
@@ -57,6 +64,7 @@ async def test_first_run_creates_v1_and_points_the_alias_at_it() -> None:
         "Body of page 1.",
     )
     assert report.read == report.indexed == 5
+    assert doc.embedding == fake_vector("Page 1. Body of page 1.")  # title + lead (D-go4-1 B)
 
 
 async def test_documents_go_in_bulk_batches_and_pages_are_read_by_keyset() -> None:
@@ -265,7 +273,7 @@ async def test_switch_with_unknown_outcome_keeps_the_new_index() -> None:
 
 async def test_commit_failure_deletes_the_verified_index_before_any_switch() -> None:
     uow, index = FakeUow(commit_error=OSError("connection lost")), FakeIndex()
-    indexer = WikiIndexerService(pages=corpus(), uow=uow, index=index, options=options())
+    indexer = WikiIndexerService(pages=corpus(), uow=uow, index=index, embedder=FakeEmbedder(), options=options())
 
     with pytest.raises(OSError, match="connection lost"):
         await indexer.run()
@@ -306,3 +314,78 @@ async def test_report_passed_in_is_filled_even_when_the_run_fails() -> None:
         await service(corpus(), index).run(report)
 
     assert report.index == "wiki_pages_v1" and not report.switched and report.read == 3
+
+
+# ---------------------------------------------------------------- go 4: vectors from embedding-service
+
+
+async def test_every_document_gets_the_vector_of_its_title_and_lead() -> None:
+    index, embedder = FakeIndex(), FakeEmbedder()
+
+    report = await service(corpus(5), index, embedder).run()
+
+    docs = index.indices[report.index]
+    assert all(len(doc.embedding) == 384 for doc in docs.values())
+    assert sorted(embedder.texts) == sorted(f"Page {i}. Body of page {i}." for i in range(1, 6))
+    assert (report.embedded, report.embedded_from_body) == (5, 0)
+    assert report.summary()["embedded"] == 5
+
+
+async def test_body_source_and_text_limit_come_from_the_options() -> None:
+    pages = FakePages().add(1, "Lucene", "Apache Lucene is a search library written in Java.")
+    embedder = FakeEmbedder()
+
+    await service(
+        pages, FakeIndex(), embedder, embedding_text=EmbeddingTextRules(source=TextSource.BODY, max_chars=20)
+    ).run()
+
+    assert embedder.texts == ["Lucene. Apache"]  # cut at a word boundary within 20 characters
+
+
+async def test_calls_in_flight_are_limited_by_the_concurrency() -> None:
+    embedder = FakeEmbedder()
+
+    await service(corpus(9), FakeIndex(), embedder, read_batch_size=9, embedding_concurrency=2).run()
+
+    assert embedder.max_in_flight == 2
+
+
+@pytest.mark.parametrize(
+    "error",
+    [EmbeddingUnavailableError("embedding-service: DEADLINE_EXCEEDED"), EmbeddingError("INVALID_ARGUMENT: empty")],
+)
+async def test_a_missing_vector_fails_the_run_and_keeps_the_alias(error: Exception) -> None:
+    index = FakeIndex()
+    await service(corpus(), index).run()  # v1 serves
+    embedder = FakeEmbedder(error=error, fail_texts={"page 4"})
+
+    with pytest.raises(type(error), match=str(error)):
+        await service(corpus(), index, embedder).run()
+
+    assert index.aliases[ALIAS] == ["wiki_pages_v1"]
+    assert "wiki_pages_v2" not in index.indices  # D-go4-6 A: no index with documents lacking vectors
+
+
+async def test_an_unexpected_embedding_failure_is_an_indexer_error() -> None:
+    # A bug or a client misuse error (not IndexerError) must still end as exit code 1 with a message, not a traceback.
+    index = FakeIndex()
+    await service(corpus(), index).run()
+
+    with pytest.raises(EmbeddingError, match="embedding failed: RuntimeError"):
+        await service(corpus(), index, FakeEmbedder(error=RuntimeError("boom"), fail_texts={"page 4"})).run()
+
+    assert index.aliases[ALIAS] == ["wiki_pages_v1"]
+
+
+async def test_vector_of_the_wrong_size_fails_the_run() -> None:
+    with pytest.raises(EmbeddingError, match="vector of 8 values, the index expects 384"):
+        await service(corpus(), FakeIndex(), FakeEmbedder(dims=8)).run()
+
+
+async def test_reindex_gives_the_same_vectors() -> None:
+    index = FakeIndex()
+    first = await service(corpus(), index).run()
+    second = await service(corpus(), index).run()  # keep_previous = 1: v1 stays for comparison
+
+    old, new = index.indices[first.index], index.indices[second.index]
+    assert {i: doc.embedding for i, doc in new.items()} == {i: doc.embedding for i, doc in old.items()}

@@ -22,3 +22,6 @@ elasticsearch:
 logging:
   level: INFO
   format: json   # json | text
+
+embedding:
+  address: localhost:50051     # embedding-service gRPC (host:port); docker compose: embedding-service:50051

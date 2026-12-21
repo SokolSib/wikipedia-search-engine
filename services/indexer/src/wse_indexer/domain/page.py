@@ -16,6 +16,17 @@ class SourcePage:
 
 
 @dataclass(frozen=True, slots=True)
+class DocumentDraft:
+    """A document before its vector: the text fields and the text the embedding service turns into the vector."""
+
+    id: int
+    url: str
+    title: str
+    body: str
+    embedding_text: str
+
+
+@dataclass(frozen=True, slots=True)
 class IndexDocument:
     """Document of index ``wiki_pages`` — exactly the fields of the assignment (``_id`` = ``id``)."""
 
@@ -23,6 +34,11 @@ class IndexDocument:
     url: str
     title: str
     body: str
+    embedding: tuple[float, ...]  # from embedding-service over gRPC (HW Embedding Service); the indexer has no model
+
+    @classmethod
+    def of(cls, draft: DocumentDraft, embedding: tuple[float, ...]) -> IndexDocument:
+        return cls(id=draft.id, url=draft.url, title=draft.title, body=draft.body, embedding=embedding)
 
 
 @dataclass(frozen=True, slots=True)

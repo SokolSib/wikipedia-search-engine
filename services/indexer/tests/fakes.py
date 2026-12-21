@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+import asyncio
+import hashlib
 from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field, replace
 from fnmatch import fnmatch
 from typing import Any
 
-from wse_contracts.index_schema import SCHEMA_VERSION, IndexOptions, build_index_body
+import grpc
+from wse_contracts.embedding import SERVICE_NAME, EmbedRequest, EmbedResponse
+from wse_contracts.index_schema import EMBEDDING_DIMS, SCHEMA_VERSION, IndexOptions, build_index_body
 from wse_indexer.domain.errors import AliasSwitchRejectedError, AliasTakenError, SearchIndexUnavailableError
 from wse_indexer.domain.page import BulkFailure, BulkResult, IndexDocument, SourcePage
 
@@ -115,3 +119,76 @@ class FakeIndex:
         for targets in self.aliases.values():
             if name in targets:
                 targets.remove(name)
+
+
+def fake_vector(text: str, dims: int = EMBEDDING_DIMS) -> tuple[float, ...]:
+    """Deterministic vector of a text: the same text gives the same vector (idempotent reindex), another text (even a
+    permutation of the same bytes) another vector. Values k/128 are exact in float32, so they survive ES unchanged."""
+    digest = hashlib.sha256(text.encode()).digest()
+    return tuple((digest[i % len(digest)] ^ (i & 0xFF)) / 128 - 1 for i in range(dims))
+
+
+@dataclass
+class FakeEmbedder:
+    """``EmbeddingClient`` in memory: records the texts and how many calls were in flight at once."""
+
+    dims: int = EMBEDDING_DIMS
+    error: BaseException | None = None  # raised by every call
+    fail_texts: set[str] = field(default_factory=set)  # raise ``error`` only for texts containing one of these
+    texts: list[str] = field(default_factory=list)
+    in_flight: int = 0
+    max_in_flight: int = 0
+    ready_error: BaseException | None = None
+
+    async def wait_ready(self, timeout_s: float) -> None:
+        if self.ready_error is not None:
+            raise self.ready_error
+
+    async def embed(self, text: str) -> tuple[float, ...]:
+        self.in_flight += 1
+        self.max_in_flight = max(self.max_in_flight, self.in_flight)
+        try:
+            await asyncio.sleep(0)  # let the other calls of the batch start
+            self.texts.append(text)
+            if self.error is not None and (not self.fail_texts or any(part in text for part in self.fail_texts)):
+                raise self.error
+            return fake_vector(text, self.dims)
+        finally:
+            self.in_flight -= 1
+
+
+@dataclass
+class EmbeddingServerBehaviour:
+    """What the fake embedding-service does with the next calls."""
+
+    dims: int = EMBEDDING_DIMS
+    abort: grpc.StatusCode | None = None
+    delay_s: float = 0.0
+    texts: list[str] = field(default_factory=list)
+
+
+@asynccontextmanager
+async def fake_embedding_server(behaviour: EmbeddingServerBehaviour) -> AsyncIterator[str]:
+    """In-process gRPC server with the contract of ``proto/embedding.proto`` (no model); yields ``host:port``."""
+
+    async def embed(
+        request: EmbedRequest, context: grpc.aio.ServicerContext[EmbedRequest, EmbedResponse]
+    ) -> EmbedResponse:
+        behaviour.texts.append(request.text)
+        if behaviour.delay_s:
+            await asyncio.sleep(behaviour.delay_s)
+        if behaviour.abort is not None:
+            await context.abort(behaviour.abort, "fake failure")
+        return EmbedResponse(vector=fake_vector(request.text, behaviour.dims))
+
+    server = grpc.aio.server()
+    handler = grpc.unary_unary_rpc_method_handler(
+        embed, request_deserializer=EmbedRequest.FromString, response_serializer=EmbedResponse.SerializeToString
+    )
+    server.add_generic_rpc_handlers((grpc.method_handlers_generic_handler(SERVICE_NAME, {"Embed": handler}),))
+    port = server.add_insecure_port("127.0.0.1:0")
+    await server.start()
+    try:
+        yield f"127.0.0.1:{port}"
+    finally:
+        await server.stop(0)
