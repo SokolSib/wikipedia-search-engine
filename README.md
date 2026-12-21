@@ -127,7 +127,8 @@ cd web && npm run e2e     # Playwright, Chromium; search-api подменён в
 ```
 
 CI (GitHub Actions): статические проверки, unit + integration с PostgreSQL и Elasticsearch в service containers,
-job `web` (`npm run check` + e2e), `docker compose build`.
+job `web` (`npm run check` + e2e), `docker compose build` и смоук стека: `docker compose up -d web` и
+[`scripts/compose-smoke.sh`](scripts/compose-smoke.sh) — UI и `/api` через nginx (без crawler и indexer).
 
 ## Лицензия
 
