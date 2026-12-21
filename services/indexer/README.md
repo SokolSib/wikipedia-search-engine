@@ -1,8 +1,9 @@
 # indexer — HTML из PostgreSQL в индекс Elasticsearch (ДЗ «Indexer»)
 
 Отдельное приложение (`wse_indexer`): читает сохранённые краулером страницы из `pages`, извлекает `title` и чистый
-`body` и заливает их в Elasticsearch через Bulk API. HTML остаётся только в PostgreSQL; в индексе — `id`, `url`,
-`title`, `body`.
+`body`, получает вектор текста статьи от [embedding-service](../embedding_service/README.md) по gRPC (ДЗ «Embedding
+Service») и заливает документы в Elasticsearch через Bulk API. HTML остаётся только в PostgreSQL; в индексе — `id`,
+`url`, `title`, `body`, `embedding`. Модели и библиотек inference у indexer нет.
 
 ## Запуск
 
@@ -11,19 +12,21 @@ uv sync --all-packages
 export PG_PASSWORD=...                       # пароль роли wiki
 uv run python -m wse_pages_migrations up     # таблица pages
 uv run python -m wse_crawler                 # страницы (если их ещё нет)
+uv run python -m wse_embedding_service      # в отдельном терминале: gRPC :50051 (embedding.address)
 uv run python -m wse_indexer                 # индекс wiki_pages
 uv run python -m wse_settings show --service indexer
 ```
 
 В Docker: `docker compose up` запускает indexer после завершения `crawler` (индексируется то, что краулер сохранил,
-а не полупустая таблица). Упал crawler — indexer не стартует, даже если `pages` заполнена прошлым запуском.
+а не полупустая таблица) и когда health-check `embedding-service` — SERVING. Упал crawler — indexer не стартует, даже если `pages` заполнена прошлым запуском.
 Повтор — `docker compose run --rm --no-deps indexer` (без `--no-deps` compose заново запустит migrations и crawler).
 Итог печатается JSON-отчётом: индекс этой сборки и прошлый, прочитано / проиндексировано, пропуски по причинам,
-ошибки bulk, число bulk-запросов, удалённые старые версии, время.
+ошибки bulk, число bulk-запросов, удалённые старые версии, получено векторов (`embedded`, из них по началу body —
+`embedded_from_body`), время на векторы и общее.
 
 Коды выхода: `0` — новый индекс собран, алиас переключён (неудачная уборка старых версий — только предупреждение,
-повторит следующий запуск); `1` — сбой (PostgreSQL или Elasticsearch недоступны, идёт другой запуск, документы не
-залились, индексировать нечего, имя алиаса занято индексом, Elasticsearch отклонил переключение): **алиас указывает
+повторит следующий запуск); `1` — сбой (PostgreSQL, Elasticsearch или embedding-service недоступны, embedding-service
+вернул ошибку или вектор не той размерности, идёт другой запуск, документы не залились, индексировать нечего, имя алиаса занято индексом, Elasticsearch отклонил переключение): **алиас указывает
 на прошлую версию**, новый индекс удалён. Исключение — запрос `_aliases` остался без ответа (таймаут, обрыв): исход
 неизвестен, новый индекс остаётся, проверить `GET _alias/wiki_pages`; `2` — ошибка конфигурации; `130` — прерван
 (Ctrl+C, `docker stop`): до переключения новый индекс удаляется, после — в логе сказано, что он уже обслуживает.
@@ -33,6 +36,7 @@ uv run python -m wse_settings show --service indexer
 ```
 pages (status = 200, порциями по id) ──► h1#firstHeading → title
                                      └─► #mw-content-text − script − style → текст через пробел → одна строка → body
+                                     └─► title + ". " + вводные абзацы ──► embedding-service Embed ──► embedding
       ──► _bulk (bulk.batch_docs документов) ──► wiki_pages_v<N> ──► проверка ──► алиас wiki_pages → v<N>
 ```
 
@@ -47,7 +51,14 @@ pages (status = 200, порциями по id) ──► h1#firstHeading → tit
      склеиваются пробелом (иначе ячейки таблиц и пункты списков слипаются), пробелы схлопываются, пробел перед
      `.,;:!?)]}`, закрывающими слово, и после `([{` убирается (`.NET` и `.java` в начале слова сохраняют пробел — иначе
      `standard` склеит `legacy.net` в один токен; цена — «H 2 O» у `H<sub>2</sub>O`);
-   - нет контейнера / пустой body / нет title — документ не индексируется, причина в отчёте.
+   - нет контейнера / пустой body / нет title — документ не индексируется, причина в отчёте;
+   - текст для вектора (D35) — `title + ". " + ` вводная часть: абзацы до первого раздела (Parsoid — прямые `<p>`
+     первой `<section>`, классический HTML — `<p>` до первого `h2`) без сносок `[1]`, `style`, `script`; обрезка
+     `embedding.max_chars` по слову. Вводной части нет — начало body (`embedded_from_body` в отчёте).
+   - **Вектор**: `Embed` по каждому документу порции, до `embedding.concurrency` запросов одновременно, дедлайн
+     `embedding.timeout_s`. Ошибка или вектор не той длины — запуск останавливается (код 1, ретраев нет), новый
+     индекс удаляется. До создания индекса indexer ждёт готовности сервиса (`embedding.ready_timeout_s`) и сверяет
+     размерность пробным запросом с `vectors.dims`.
 4. **Bulk**: `helpers.async_streaming_bulk`, по `bulk.batch_docs` документов, `_id = pages.id`; ошибка документа
    возвращается с `_id` и причиной (не теряется); ретраи — только `429` (back-pressure Elasticsearch). Порог
    `bulk.max_failed_docs` превышен — заливка останавливается сразу, а не шлёт остальное в сломанный кластер.
@@ -71,15 +82,20 @@ pages (status = 200, порциями по id) ──► h1#firstHeading → tit
 Интерфейс ДЗ `Run(ctx) error` → `IndexerService.run() -> IndexReport` (реализация `WikiIndexerService`), ошибка — исключение `IndexerError`.
 
 Индекс — [`wse_contracts.index_schema`](../../libs/contracts/src/wse_contracts/index_schema.py) (его же читает
-search-api): поля ровно из ДЗ, `dynamic: strict` (поле не из контракта, например `html`, не попадёт молча),
+search-api): поля ровно из ДЗ (`embedding` — `dense_vector`, `dims` 384, `index: true`, `similarity: cosine`,
+`index_options: {type: hnsw, m: 16, ef_construction: 100}` — явно, иначе ES 9.6 ставит `bbq_hnsw`, D38), `dynamic: strict` (поле не из контракта, например `html`, не попадёт молча),
 `number_of_shards 1`, `number_of_replicas 0`, своя similarity BM25 для `title` и `body`. Анализатор по умолчанию —
 `standard` (как в ДЗ, решение владельца go 2); `index.analyzer: english` объявляет свой анализатор `wse_text`
 (стемминг, стоп-слова) — кандидат для eval на go 3, применяется переиндексацией.
 
 ```json
 {"id": 1, "url": "https://en.wikipedia.org/wiki/Elasticsearch", "title": "Elasticsearch",
- "body": "Search engine based on Apache Lucene Elasticsearch Original author Shay Banon ..."}
+ "body": "Search engine based on Apache Lucene Elasticsearch Original author Shay Banon ...",
+ "embedding": [-0.0412, 0.0187, ...]}
 ```
+
+Elasticsearch 9 не возвращает векторы в `_source` по умолчанию: посмотреть документ целиком —
+`"_source": {"exclude_vectors": false}` в теле `_search`.
 
 Body начинается с инфобокса (он внутри `#mw-content-text`) и включает список литературы, навигационные шаблоны и
 сноски `[1]` — так решено на go 2 (минимум ДЗ). Более строгая очистка включается конфигом без правки кода
@@ -98,7 +114,13 @@ Env: `INDEXER__<SECTION>__<KEY>`, например `INDEXER__BULK__BATCH_DOCS=10
 - `tests/unit/test_indexer_service.py` — версии и алиас, батчи bulk и keyset, ошибки не переключают алиас, пропуски,
   блокировка, отмена (Ctrl+C), отклонённое и неизвестное переключение, обрыв commit, индекс без схемы (фейки
   протоколов из `tests/fakes.py` ведут себя как ES: `count` до refresh — 0, `remove` алиаса с `must_exist`);
+- `tests/unit/test_indexer_embedding_text.py` — текст для вектора: вводная часть, сноски, запасной вариант body,
+  обрезка;
+- `tests/unit/test_indexer_embedding_client.py` — gRPC-клиент против сервера в процессе: ответ, коды ошибок,
+  дедлайн, ожидание готовности;
 - `tests/unit/test_indexer_settings_and_cli.py` — настройки, коды выхода 0/1/2/130 и JSON-отчёт;
 - `tests/integration/test_indexer_postgres_elasticsearch.py` — реальные PG и ES: mapping, документ, повтор, занятое
-  имя алиаса, блокировка, ошибки bulk по документу, отказ переключения при сдвинутом алиасе, версия схемы;
+  имя алиаса, блокировка, ошибки bulk по документу, отказ переключения при сдвинутом алиасе, версия схемы; mapping
+  `embedding` и вектор в документе, сервис недоступен, размерность 768, `INTERNAL` во время заливки (алиас на месте) —
+  с фейковым gRPC-сервером;
 - `libs/contracts/tests/unit/test_contracts_index_schema.py` — схема индекса.

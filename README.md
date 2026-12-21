@@ -38,7 +38,7 @@ gRPC-сервис (встроенный inference ES запрещён).
 | ДЗ 1 | Web Crawler — [`services/crawler`](services/crawler/README.md) | ✅ |
 | ДЗ 2 | Indexer — [`services/indexer`](services/indexer/README.md) | ✅ |
 | ДЗ 3 | BM25 Search API — [`services/search_api`](services/search_api/README.md), качество — [`eval`](eval/README.md) | ✅ |
-| ДЗ 4 | Embedding Service | — |
+| ДЗ 4 | Embedding Service — [`services/embedding_service`](services/embedding_service/README.md) | ✅ |
 | ДЗ 5 | Vector Search | — |
 | UI | веб-интерфейс | — |
 
@@ -52,7 +52,9 @@ uv sync --all-packages
 export PG_PASSWORD=...                                  # пароль роли wiki
 uv run python -m wse_pages_migrations up                # схема БД
 uv run python -m wse_crawler                            # обход Википедии в pages (ДЗ 1)
-uv run python -m wse_indexer                            # индекс wiki_pages в Elasticsearch (ДЗ 2)
+uv run python -m wse_embedding_service download         # модель в кеш Hugging Face (один раз, ~90 МБ)
+uv run python -m wse_embedding_service                  # gRPC :50051, в отдельном терминале (ДЗ 4)
+uv run python -m wse_indexer                            # индекс wiki_pages с векторами (ДЗ 2, ДЗ 4)
 uv run python -m wse_search_api                         # GET http://localhost:8000/search?q=elasticsearch (ДЗ 3)
 uv run python -m wse_settings show --service crawler    # итоговая конфигурация и источник каждого значения
 ```
@@ -61,7 +63,7 @@ uv run python -m wse_settings show --service crawler    # итоговая ко�
 
 ```bash
 cp .env.example .env      # задать PG_PASSWORD
-docker compose up -d      # postgres, elasticsearch, затем one-shot migrations, crawler и indexer; search-api на :8000
+docker compose up -d      # postgres, elasticsearch, embedding-service (:50051), затем one-shot migrations, crawler и indexer; search-api на :8000
 ```
 
 Compose публикует порты 5432 и 9200 — те же, что у локального портативного стека: перед `docker compose up`
@@ -74,6 +76,9 @@ BM25 `multi_match` по `title^3`, `body^1` (+ `minimum_should_match: 75%` по 
 Коды ошибок и debug-режим — [`services/search_api/README.md`](services/search_api/README.md); метрики качества —
 [журнал подбора](docs/tuning.md#журнал-подбора).
 
+gRPC `embedding.EmbeddingService/Embed(text) -> vector` (384 числа, длина 1) — [`proto/embedding.proto`](proto/embedding.proto),
+коды ошибок и health — [`services/embedding_service/README.md`](services/embedding_service/README.md).
+
 ## Конфигурация
 
 «Consul в репозитории»: `config/common.yaml` → `config/<service>.yaml` → переменные окружения
@@ -84,9 +89,9 @@ BM25 `multi_match` по `title^3`, `body^1` (+ `minimum_should_match: 75%` по 
 ## Проверки
 
 ```bash
-uv run poe check          # lock, ruff, mypy --strict, import-linter, unit, integration — как в CI
+uv run poe check          # lock, proto, ruff, mypy --strict, import-linter, unit, integration — как в CI
 uv run poe unit           # без инфраструктуры
-uv run poe integration    # PostgreSQL + Elasticsearch (PG_PASSWORD); каждый тест — в своей одноразовой БД
+uv run poe integration    # PostgreSQL + Elasticsearch (PG_PASSWORD) и модель в кеше HF; каждый тест — в своей одноразовой БД
 ```
 
 CI (GitHub Actions): статические проверки, unit + integration с PostgreSQL и Elasticsearch в service containers,
